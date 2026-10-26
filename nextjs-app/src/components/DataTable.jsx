@@ -733,6 +733,7 @@ const DataTable = ({
     const searchModeMenuRef = useRef(null);
     const searchWrapperRef = useRef(null);
     const searchInputRef = useRef(null);
+    const isSearchComposingRef = useRef(false);
     const seenSuggestionsRef = useRef(new Set());
     const localIndexRef = useRef(null); // Pre-loaded keyword+channel index for instant local filtering
     const suggestionsCacheRef = useRef(new Map()); // Client-side cache for API results
@@ -1274,21 +1275,6 @@ const DataTable = ({
         setPage(1);
     };
 
-    const addTag = (val) => {
-        const tag = val.trim();
-        if (tag && !searchTags.includes(tag)) {
-            setSearchTags([...searchTags, tag]);
-            setInputValue('');
-        } else {
-            setInputValue('');
-        }
-        // Cancel any pending debounced fetch and in-flight request
-        if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
-        if (suggestionsAbortRef.current) suggestionsAbortRef.current.abort();
-        setShowSuggestions(false);
-        setSuggestions([]);
-    };
-
     const removeTag = (tagToRemove) => {
         const newTags = searchTags.filter(tag => tag !== tagToRemove);
         setSearchTags(newTags);
@@ -1356,7 +1342,8 @@ const DataTable = ({
                 }
                 // Accumulate for spell-check
                 items.forEach(s => seenSuggestionsRef.current.add(s.text.toLowerCase()));
-                // Only update if this is still the latest input
+                // An aborted response may finish parsing after the input changed.
+                if (controller.signal.aborted) return;
                 setSuggestions(items);
                 setShowSuggestions(items.length > 0);
                 setActiveSuggestionIndex(-1);
@@ -1369,17 +1356,31 @@ const DataTable = ({
     }, []);
 
     const handleInputChange = (value) => {
-        setInputValue(value);
-
-        if (!value.trim()) {
-            setSuggestions([]);
-            setShowSuggestions(false);
-            if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
+        if (isSearchComposingRef.current) {
+            setInputValue(value);
             return;
         }
 
+        // Commit only comma-terminated terms; keep the final segment editable.
+        const parts = value.split(',');
+        const remainingInput = parts.pop();
+        if (parts.length > 0) {
+            const completedTags = parts.map(part => part.trim()).filter(Boolean);
+            setSearchTags(previousTags => [...new Set([...previousTags, ...completedTags])]);
+        }
+        setInputValue(remainingInput);
+
+        // Suggestions must follow the remaining text, never the consumed tags.
+        if (suggestionsDebounceRef.current) clearTimeout(suggestionsDebounceRef.current);
+        if (suggestionsAbortRef.current) suggestionsAbortRef.current.abort();
+        setSuggestions([]);
+        setShowSuggestions(false);
+        setActiveSuggestionIndex(-1);
+
+        if (!remainingInput.trim()) return;
+
         // Step 1: INSTANT local filter (0ms) — show results immediately
-        const localResults = filterLocal(value);
+        const localResults = filterLocal(remainingInput);
         if (localResults.length > 0) {
             setSuggestions(localResults);
             setShowSuggestions(true);
@@ -1391,7 +1392,7 @@ const DataTable = ({
             clearTimeout(suggestionsDebounceRef.current);
         }
         suggestionsDebounceRef.current = setTimeout(() => {
-            fetchSuggestionsFromAPI(value);
+            fetchSuggestionsFromAPI(remainingInput);
         }, 200);
     };
 
@@ -1427,6 +1428,8 @@ const DataTable = ({
     }, []);
 
     const handleKeyDown = (e) => {
+        if (isSearchComposingRef.current || e.nativeEvent?.isComposing || e.keyCode === 229) return;
+
         if (showSuggestions && suggestions.length > 0) {
             if (e.key === 'ArrowDown') {
                 e.preventDefault();
@@ -1448,10 +1451,7 @@ const DataTable = ({
                 return;
             }
         }
-        if (e.key === ',') {
-            e.preventDefault();
-            addTag(inputValue);
-        } else if (e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
             handleSearch();
         } else if (e.key === 'Backspace' && !inputValue && searchTags.length > 0) {
@@ -2269,6 +2269,11 @@ const DataTable = ({
                                 placeholder={searchTags.length === 0 ? "Nhập từ khóa tìm kiếm (dùng dấu phẩy để tách tag)..." : ""}
                                 value={inputValue}
                                 onChange={(e) => handleInputChange(e.target.value)}
+                                onCompositionStart={() => { isSearchComposingRef.current = true; }}
+                                onCompositionEnd={(e) => {
+                                    isSearchComposingRef.current = false;
+                                    handleInputChange(e.currentTarget.value);
+                                }}
                                 onKeyDown={handleKeyDown}
                                 onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
                                 style={{
