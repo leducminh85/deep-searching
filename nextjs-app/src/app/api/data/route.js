@@ -16,11 +16,12 @@ export async function GET(request) {
 
         const { searchParams } = new URL(request.url);
         const query = searchParams.get('q') || null;
-        const page = parseInt(searchParams.get('page') || '1', 10);
+        const isExport = searchParams.get('export') === 'json';
+        const page = isExport ? 1 : parseInt(searchParams.get('page') || '1', 10);
         
         // GIỚI HẠN SIZE ĐỂ TRÁNH QUÁ TẢI (SIZE TỐI ĐA 100)
         const rawSize = parseInt(searchParams.get('size') || '20', 10);
-        const pageSize = Math.min(rawSize, 100); 
+        const pageSize = isExport ? 1000 : Math.min(rawSize, 100);
         
         const sortBy = searchParams.get('sort') || 'date_published';
         const sortOrder = searchParams.get('order') || 'desc';
@@ -46,6 +47,21 @@ export async function GET(request) {
 
         if (errorInfo) {
             return NextResponse.json({ detail: errorInfo, data: [], total: 0 }, { status: 500 });
+        }
+
+        if (isExport) {
+            const videos = data.slice(0, 1000).map(video => ({
+                title: video.Title || '',
+                url: video.URL || '',
+                summary: video.Summary || '',
+            }));
+            return new NextResponse(JSON.stringify(videos, null, 2), {
+                headers: {
+                    'Content-Type': 'application/json; charset=utf-8',
+                    'Content-Disposition': 'attachment; filename="videos-export.json"',
+                    'Cache-Control': 'no-store',
+                },
+            });
         }
 
         const responsePayload = { data, total, page, page_size: pageSize };

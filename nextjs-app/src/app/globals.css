@@ -1694,13 +1694,18 @@ th {
   white-space: nowrap;
 }
 
-.floating-action-item:hover {
+.floating-action-item:hover:not(:disabled) {
   background: var(--primary-color);
   color: white;
 }
 
 .floating-action-item span {
   line-height: 1;
+}
+
+.floating-action-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .floating-action-item.danger:hover {

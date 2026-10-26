@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2 } from 'lucide-react';
+import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download } from 'lucide-react';
 import SearchCat from './SearchCat';
 
 
@@ -774,6 +774,11 @@ const DataTable = ({
     const [isSubmittingChannel, setIsSubmittingChannel] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState('');
     const [channelActionError, setChannelActionError] = useState('');
+    const [isExporting, setIsExporting] = useState(false);
+    const [exportError, setExportError] = useState('');
+    const exportControllerRef = useRef(null);
+    // Match the initial server-rendered list until a client search succeeds.
+    const displayedListUrlRef = useRef(`/api/data?page=1&size=50&sort=date_published&order=desc&mode=${searchMode}&caption_search=1${activeProfile?.id ? `&profile_id=${encodeURIComponent(activeProfile.id)}&hide_used=1` : ''}`);
     const [urlError, setUrlError] = useState('');
     const [noteError, setNoteError] = useState('');
     const channelActionCloseTimerRef = useRef(null);
@@ -796,6 +801,7 @@ const DataTable = ({
 
     useEffect(() => {
         return () => {
+            exportControllerRef.current?.abort();
             if (channelActionCloseTimerRef.current) {
                 clearTimeout(channelActionCloseTimerRef.current);
             }
@@ -1057,9 +1063,11 @@ const DataTable = ({
             if (!response.ok) throw new Error('Failed to fetch data');
 
             const result = await response.json();
+            if (signal.aborted) return;
             const newData = result.data || [];
 
             if (pageNum === 1) {
+                displayedListUrlRef.current = url;
                 setData(newData);
             } else {
                 setData(prev => [...prev, ...newData]);
@@ -1101,6 +1109,44 @@ const DataTable = ({
             } else {
                 setLoadingMore(false);
             }
+        }
+    };
+
+    const handleExport = async () => {
+        if (exportControllerRef.current || loading || data.length === 0) return;
+
+        const controller = new AbortController();
+        exportControllerRef.current = controller;
+        setIsExporting(true);
+        setExportError('');
+        try {
+            // Snapshot the displayed query; draft inputs and later edits do not affect it.
+            const url = new URL(displayedListUrlRef.current, window.location.origin);
+            url.searchParams.set('export', 'json');
+            url.searchParams.set('page', '1');
+            url.searchParams.set('size', '1000');
+            const response = await fetch(url.toString(), { signal: controller.signal });
+            if (!response.ok) {
+                throw new Error(response.status === 401
+                    ? 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi xuất dữ liệu.'
+                    : 'Không thể xuất dữ liệu. Vui lòng thử lại.');
+            }
+
+            const blob = await response.blob();
+            if (controller.signal.aborted) return;
+            const downloadUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = downloadUrl;
+            link.download = `videos-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+        } catch (err) {
+            if (err.name !== 'AbortError') setExportError(err.message);
+        } finally {
+            exportControllerRef.current = null;
+            if (!controller.signal.aborted) setIsExporting(false);
         }
     };
 
@@ -2549,6 +2595,18 @@ const DataTable = ({
                                 <span>{label}</span>
                             </button>
                         ))}
+                        <button
+                            type="button"
+                            className="floating-btn floating-action-item"
+                            onClick={handleExport}
+                            disabled={isExporting || loading || data.length === 0}
+                            aria-busy={isExporting}
+                            title="Xuất JSON: title, URL, tóm tắt — tối đa 1.000 video đầu tiên theo bộ lọc và thứ tự hiện tại"
+                            aria-label="Export tối đa 1.000 video ra JSON"
+                        >
+                            {isExporting ? <Loader2 size={21} /> : <Download size={21} />}
+                            <span>{isExporting ? 'Đang xuất...' : 'Export JSON'}</span>
+                        </button>
                     </div>
                     <button
                         type="button"
@@ -2663,6 +2721,17 @@ const DataTable = ({
                                 Đóng
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {exportError && (
+                <div className="modal-overlay" onClick={() => setExportError('')}>
+                    <div className="modal-container channel-action-error-modal" role="alertdialog" aria-modal="true" aria-labelledby="export-error-title" onClick={e => e.stopPropagation()}>
+                        <div className="channel-action-error-icon"><AlertTriangle size={34} /></div>
+                        <h2 id="export-error-title">Không thể xuất dữ liệu</h2>
+                        <p>{exportError}</p>
+                        <button type="button" className="modal-btn-confirm danger" onClick={() => setExportError('')}>Đóng</button>
                     </div>
                 </div>
             )}

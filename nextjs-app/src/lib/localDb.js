@@ -865,7 +865,8 @@ export async function queryVideos({
 
     const rankCanApply = Boolean(ftsQuery);
     const relevanceSortActive = isRelevanceSort && rankCanApply;
-    const defaultOrderClause = `ORDER BY ${dbSortColumn} ${isDescending ? 'DESC' : 'ASC'} NULLS LAST`;
+    // Keep ties stable when the same list is fetched with a larger export limit.
+    const defaultOrderClause = `ORDER BY ${dbSortColumn} ${isDescending ? 'DESC' : 'ASC'} NULLS LAST, url ASC`;
     const canUseProfileFilter = Boolean(profileId && userEmail);
     const baseSearchConditions = [...conditions];
     const baseSearchParams = [...params];
@@ -961,7 +962,7 @@ export async function queryVideos({
                 ? `(${facetTitleScoreParts.join(' + ')})::REAL AS facet_title_score`
                 : `0::REAL AS facet_title_score`;
             const activeOrderClause = relevanceSortActive
-                ? `ORDER BY ${mode === 'advanced' ? 'facet_title_score DESC, facet_score DESC, ' : ''}search_rank DESC, date_published DESC NULLS LAST`
+                ? `ORDER BY ${mode === 'advanced' ? 'facet_title_score DESC, facet_score DESC, ' : ''}search_rank DESC, date_published DESC NULLS LAST, url ASC`
                 : defaultOrderClause;
 
             if (canUseProfileFilter) {
