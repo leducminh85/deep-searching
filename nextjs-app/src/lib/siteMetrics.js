@@ -212,7 +212,7 @@ export async function getPerformanceStats({ days = 30, timeZone = null } = {}) {
         )
     `;
 
-    const [summary, daily, system] = await Promise.all([
+    const [summary, daily, byHour, system] = await Promise.all([
         db.query(`
             ${bounds}
             SELECT
@@ -255,6 +255,27 @@ export async function getPerformanceStats({ days = 30, timeZone = null } = {}) {
             GROUP BY d.day
             ORDER BY d.day
         `, [tz, viewsSince, rangeDays]),
+        // All-time search habit: searches per hour of day (viewer's zone), averaged over
+        // every calendar day from the first recorded search to today.
+        db.query(`
+            WITH s AS (
+                SELECT occurred_at AT TIME ZONE $1 AS local_at
+                FROM site_events
+                WHERE event_type = 'search'
+            ),
+            span AS (
+                SELECT GREATEST((date_trunc('day', NOW() AT TIME ZONE $1)::date - MIN(local_at)::date) + 1, 1) AS days
+                FROM s
+            )
+            SELECT
+                h.hour,
+                COUNT(s.local_at)::int AS searches,
+                (SELECT days FROM span)::int AS days
+            FROM generate_series(0, 23) AS h(hour)
+            LEFT JOIN s ON EXTRACT(HOUR FROM s.local_at)::int = h.hour
+            GROUP BY h.hour
+            ORDER BY h.hour
+        `, [tz]),
         db.query(`
             SELECT
                 pg_database_size(current_database())::bigint AS db_bytes,
@@ -276,6 +297,20 @@ export async function getPerformanceStats({ days = 30, timeZone = null } = {}) {
             searches: num(row.searches),
             active_users: num(row.active_users),
         })),
+        searches_by_hour: (() => {
+            const total = byHour.rows.reduce((sum, row) => sum + num(row.searches), 0);
+            const spanDays = num(byHour.rows[0]?.days) || 1;
+            return {
+                days: total ? spanDays : 0,
+                total,
+                hours: byHour.rows.map((row) => ({
+                    hour: num(row.hour),
+                    searches: num(row.searches),
+                    avg_per_day: total ? num(row.searches) / spanDays : 0,
+                    share: total ? num(row.searches) / total : 0,
+                })),
+            };
+        })(),
         system: {
             db_bytes: num(system.rows[0]?.db_bytes),
             tracking_since: system.rows[0]?.tracking_since || null,
