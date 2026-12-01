@@ -6048,8 +6048,14 @@ th {
 
 .admin-perf-charts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1rem;
+}
+
+@media (max-width: 1100px) {
+  .admin-perf-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .admin-perf-chart-total {

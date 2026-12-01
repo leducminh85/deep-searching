@@ -255,17 +255,24 @@ export async function getPerformanceStats({ days = 30, timeZone = null } = {}) {
             GROUP BY d.day
             ORDER BY d.day
         `, [tz, viewsSince, rangeDays]),
-        // All-time search habit: searches per hour of day (viewer's zone), averaged over
-        // every calendar day from the first recorded search to today.
+        // Search habit: searches per hour of day (viewer's zone) over the last 3 months,
+        // averaged over the calendar days in that window (or since the first search, if later).
         db.query(`
-            WITH s AS (
-                SELECT occurred_at AT TIME ZONE $1 AS local_at
-                FROM site_events
-                WHERE event_type = 'search'
+            WITH w AS (
+                SELECT
+                    (NOW() AT TIME ZONE $1)::date AS today,
+                    ((NOW() AT TIME ZONE $1)::date - INTERVAL '3 months')::date + 1 AS start_day
+            ),
+            s AS (
+                SELECT e.occurred_at AT TIME ZONE $1 AS local_at
+                FROM site_events e, w
+                WHERE e.event_type = 'search'
+                  AND (e.occurred_at AT TIME ZONE $1)::date >= w.start_day
             ),
             span AS (
-                SELECT GREATEST((date_trunc('day', NOW() AT TIME ZONE $1)::date - MIN(local_at)::date) + 1, 1) AS days
-                FROM s
+                SELECT GREATEST(w.today - GREATEST(MIN(s.local_at)::date, w.start_day) + 1, 1) AS days
+                FROM w LEFT JOIN s ON TRUE
+                GROUP BY w.today, w.start_day
             )
             SELECT
                 h.hour,
