@@ -2008,6 +2008,22 @@ const DataTable = ({
         return '';
     };
 
+    // The result rows (long summaries + highlighting) are the most expensive part of this
+    // component. Memoize them so typing in the search inputs does not re-render every row.
+    // renderCell only closes over the deps below plus stable setters/refs.
+    const tableRows = useMemo(() => visibleData.map((row, index) => (
+        <tr key={index}>
+            {headers.map(header => (
+                <td key={header} className={getHeaderClass(header)}>
+                    <div className="scroll-cell">
+                        {renderCell(header, row[header], row)}
+                    </div>
+                </td>
+            ))}
+        </tr>
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    )), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled]);
+
     const activeSearchMode = activeSearchTab === 'ai' ? 'ai' : searchMode;
     const activeSearchModeTitle = activeSearchMode === 'ai'
         ? 'Tim kiem bang AI'
@@ -2547,17 +2563,7 @@ const DataTable = ({
                                 </thead>
                                 <tbody>
                                     {visibleData.length > 0 ? (
-                                        visibleData.map((row, index) => (
-                                            <tr key={index}>
-                                                {headers.map(header => (
-                                                    <td key={header} className={getHeaderClass(header)}>
-                                                        <div className="scroll-cell">
-                                                            {renderCell(header, row[header], row)}
-                                                        </div>
-                                                    </td>
-                                                ))}
-                                            </tr>
-                                        ))
+                                        tableRows
                                     ) : (
                                         <tr>
                                             <td colSpan={headers.length || 1} className="empty-state">
