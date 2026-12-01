@@ -12,6 +12,7 @@ import {
     postProcessExplicitKeywordPlan,
     removeAccents,
 } from '../../../../lib/searchTopicPlan';
+import { recordSiteEvent } from '../../../../lib/siteMetrics';
 
 const DEFAULT_MODEL = 'qwen2.5:7b';
 const MAX_TOPIC_LENGTH = 240;
@@ -278,6 +279,9 @@ async function generatePlanWithOllama(topic, corpusHints = [], listInfo = { expl
 }
 
 export async function POST(request) {
+    const startedAt = Date.now();
+    let userEmail = null;
+    let topicText = null;
     try {
         const supabase = await createClient();
         const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -285,6 +289,7 @@ export async function POST(request) {
         if (authError || !user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
+        userEmail = user.email;
 
         const body = await request.json().catch(() => ({}));
         const topic = compactText(body?.topic).slice(0, MAX_TOPIC_LENGTH);
@@ -293,6 +298,7 @@ export async function POST(request) {
         if (topic.length < 2) {
             return NextResponse.json({ error: 'Vui lòng nhập chủ đề rõ hơn.' }, { status: 400 });
         }
+        topicText = topic;
 
         let generated;
         let corpusHints = [];
@@ -327,6 +333,15 @@ export async function POST(request) {
             };
         }
 
+        recordSiteEvent({
+            type: 'ai_plan',
+            path: '/api/search/topic',
+            userEmail,
+            query: topic,
+            durationMs: Date.now() - startedAt,
+            statusCode: 200,
+        });
+
         return NextResponse.json({
             topic,
             plan: generated.plan,
@@ -338,6 +353,16 @@ export async function POST(request) {
             corpusHints: corpusHints.slice(0, 20),
         });
     } catch (error) {
+        if (topicText) {
+            recordSiteEvent({
+                type: 'ai_plan',
+                path: '/api/search/topic',
+                userEmail,
+                query: topicText,
+                durationMs: Date.now() - startedAt,
+                statusCode: 500,
+            });
+        }
         return NextResponse.json(
             { error: error.message || 'Không tạo được bộ từ khóa nâng cao.' },
             { status: 500 }

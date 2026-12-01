@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+    Activity,
     DatabaseBackup,
     Inbox,
     Loader2,
@@ -17,6 +18,7 @@ import {
 } from 'lucide-react';
 
 const NAV_ITEMS = [
+    { href: '/admin/performance', label: 'Hiệu suất', description: 'Lưu lượng & tìm kiếm', icon: Activity },
     { href: '/admin/channels', label: 'Kênh & Video', description: 'Nguồn dữ liệu', icon: Youtube },
     { href: '/admin/requests', label: 'Yêu cầu kênh', description: 'User thêm & report', icon: Inbox },
     { href: '/admin/accounts', label: 'Tài khoản', description: 'Quản trị viên', icon: Users },
@@ -52,7 +54,7 @@ export default function AdminLayoutClient({ children }) {
     const activeNav = useMemo(() => {
         return NAV_ITEMS.find((item) => (
             pathname?.startsWith(item.href)
-        )) || NAV_ITEMS[0];
+        )) || NAV_ITEMS.find((item) => item.href === '/admin/channels');
     }, [pathname]);
 
     useEffect(() => {

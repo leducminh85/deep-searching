@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '../../../utils/supabase/server';
 import { queryVideos } from '../../../lib/localDb';
+import { recordSiteEvent } from '../../../lib/siteMetrics';
 
 let _cachedData = null;
 
 export async function GET(request) {
+    const startedAt = Date.now();
     try {
         // Auth vẫn dùng Supabase
         const supabase = await createClient();
@@ -74,6 +76,17 @@ export async function GET(request) {
         // Ghi log lịch sử tìm kiếm vẫn dùng Supabase
         if (page === 1 && query && query.trim()) {
             logSearchHistory(supabase, query, mode, total, user?.email);
+        }
+        if (page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
+            recordSiteEvent({
+                type: 'search',
+                path: '/api/data',
+                userEmail: user.email,
+                query: (query && query.trim()) || advancedQuery,
+                resultCount: total,
+                durationMs: Date.now() - startedAt,
+                statusCode: 200,
+            });
         }
 
         return response;

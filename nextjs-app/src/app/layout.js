@@ -1,5 +1,6 @@
 import './globals.css';
 import ClientErrorReporter from '../components/ClientErrorReporter';
+import PageViewTracker from '../components/PageViewTracker';
 
 export const metadata = {
   title: 'Wevic - Deep Video Search',
@@ -15,6 +16,7 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body>
         <ClientErrorReporter />
+        <PageViewTracker />
         {children}
       </body>
     </html>

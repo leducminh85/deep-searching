@@ -23,6 +23,7 @@ function isPublicAuthPath(pathname) {
     || pathname.startsWith('/auth')
     || pathname.startsWith('/api/auth')
     || pathname.startsWith('/api/admin')
+    || pathname.startsWith('/api/metrics')
 }
 
 function authFailureResponse(request, supabaseResponse, error) {
@@ -103,7 +104,8 @@ export async function updateSession(request) {
     !request.nextUrl.pathname.startsWith('/admin') &&
     !request.nextUrl.pathname.startsWith('/auth') &&
     !request.nextUrl.pathname.startsWith('/api/auth') &&
-    !request.nextUrl.pathname.startsWith('/api/admin')
+    !request.nextUrl.pathname.startsWith('/api/admin') &&
+    !request.nextUrl.pathname.startsWith('/api/metrics')
   ) {
     // If it's an API request, return 401 instead of redirecting to login HTML
     if (request.nextUrl.pathname.startsWith('/api/')) {
