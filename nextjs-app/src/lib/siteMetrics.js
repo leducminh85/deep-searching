@@ -7,14 +7,16 @@
  *   ai_plan       – /api/search/topic AI keyword plan (duration_ms, status_code)
  *   client_error  – browser error reported to /api/client-errors
  *
- * Seed: the first time stats are read, Supabase `search_history` rows older than the
- * first tracked search are copied in once as `search` events (marker in site_metrics_meta).
- * After that Supabase is never read again for metrics.
+ * Seed: the first time stats are read, every Supabase `search_history` row up to that
+ * moment is copied in once as a `search` event, replacing any search events tracked
+ * before it (they are the same searches). Marker in site_metrics_meta; after that
+ * Supabase is never read again for metrics. created_at there is an absolute UTC
+ * timestamp, so it maps 1:1 onto occurred_at.
  */
 import { getPool } from './localDb';
 import { getSupabaseAdminClient } from './adminUsers';
+import { DEFAULT_TIME_ZONE, validTimeZone } from './timeZone';
 
-export const METRICS_TIME_ZONE = process.env.DAILY_LOG_TIME_ZONE || 'Asia/Bangkok';
 const RETENTION_DAYS = Math.max(Number(process.env.SITE_EVENTS_RETENTION_DAYS || 400), 31);
 const EVENT_TYPES = new Set(['pageview', 'search', 'ai_plan', 'client_error']);
 
@@ -93,7 +95,8 @@ export function recordSiteEvent(event) {
         });
 }
 
-const SEED_KEY = 'search_history_seeded';
+// v2: v1 stopped at the first tracked search, leaving a gap while production still ran old code.
+const SEED_KEY = 'search_history_seeded_v2';
 const SEED_LOCK_ID = 774202611;
 const SEED_PAGE_SIZE = 1000;
 let seedPromise = null;
@@ -120,9 +123,9 @@ async function seedFromSearchHistoryInternal() {
     const done = await db.query(`SELECT 1 FROM site_metrics_meta WHERE key = $1`, [SEED_KEY]);
     if (done.rowCount) return;
 
-    // Only import history from before our own tracking began, so no search is counted twice.
-    const first = await db.query(`SELECT MIN(occurred_at) AS first FROM site_events WHERE event_type = 'search'`);
-    const cutoff = (first.rows[0]?.first ? new Date(first.rows[0].first) : new Date()).toISOString();
+    // Import everything up to now; tracked search events before this moment are dropped below
+    // because search_history already holds the same searches.
+    const cutoff = new Date().toISOString();
     const rows = await fetchSearchHistoryBefore(cutoff);
 
     const client = await db.connect();
@@ -138,6 +141,8 @@ async function seedFromSearchHistoryInternal() {
             await client.query('ROLLBACK');
             return;
         }
+
+        await client.query(`DELETE FROM site_events WHERE event_type = 'search' AND occurred_at < $1`, [cutoff]);
 
         for (let index = 0; index < rows.length; index += 2000) {
             const batch = rows.slice(index, index + 2000).filter((row) => row.created_at);
@@ -184,11 +189,12 @@ function num(value) {
     return Number.isFinite(number) ? number : 0;
 }
 
-export async function getPerformanceStats({ days = 30 } = {}) {
+export async function getPerformanceStats({ days = 30, timeZone = null } = {}) {
     await ensureSiteMetricsSchema();
     await seedFromSearchHistoryOnce();
     const db = getPool();
-    const tz = METRICS_TIME_ZONE;
+    // Group days in the viewer's own time zone (sent by the admin's browser).
+    const tz = validTimeZone(timeZone) || DEFAULT_TIME_ZONE;
     const rangeDays = Math.min(Math.max(Number(days) || 30, 7), 90);
 
     // Pageviews were only tracked from the first recorded pageview onward; before that,
@@ -206,7 +212,7 @@ export async function getPerformanceStats({ days = 30 } = {}) {
         )
     `;
 
-    const [summary, daily, hourly, system] = await Promise.all([
+    const [summary, daily, system] = await Promise.all([
         db.query(`
             ${bounds}
             SELECT
@@ -250,21 +256,6 @@ export async function getPerformanceStats({ days = 30 } = {}) {
             ORDER BY d.day
         `, [tz, viewsSince, rangeDays]),
         db.query(`
-            ${bounds}
-            , hours AS (SELECT generate_series(0, 23) AS hour)
-            SELECT
-                h.hour,
-                COUNT(*) FILTER (WHERE ${isView('e')})::int AS pageviews,
-                COUNT(*) FILTER (WHERE e.event_type = 'search')::int AS searches
-            FROM hours h
-            CROSS JOIN b
-            LEFT JOIN site_events e
-                ON e.occurred_at >= b.day_start
-               AND EXTRACT(HOUR FROM e.occurred_at AT TIME ZONE $1)::int = h.hour
-            GROUP BY h.hour
-            ORDER BY h.hour
-        `, [tz, viewsSince]),
-        db.query(`
             SELECT
                 pg_database_size(current_database())::bigint AS db_bytes,
                 (SELECT MIN(occurred_at) FROM site_events) AS tracking_since
@@ -285,7 +276,6 @@ export async function getPerformanceStats({ days = 30 } = {}) {
             searches: num(row.searches),
             active_users: num(row.active_users),
         })),
-        hourly: hourly.rows.map((row) => ({ hour: num(row.hour), pageviews: num(row.pageviews), searches: num(row.searches) })),
         system: {
             db_bytes: num(system.rows[0]?.db_bytes),
             tracking_since: system.rows[0]?.tracking_since || null,

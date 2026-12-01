@@ -12,7 +12,10 @@ export async function GET(request) {
 
     try {
         const { searchParams } = new URL(request.url);
-        const stats = await getPerformanceStats({ days: Number(searchParams.get('days') || 30) });
+        const stats = await getPerformanceStats({
+            days: Number(searchParams.get('days') || 30),
+            timeZone: searchParams.get('tz'),
+        });
         const daily = getDailyUpdateStatus(0);
         const backup = getCloudBackupStatus();
 

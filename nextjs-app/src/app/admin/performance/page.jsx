@@ -198,7 +198,13 @@ export default function AdminPerformancePage() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const response = await fetch(`/api/admin/performance?days=${days}`, { cache: 'no-store' });
+            let tz = '';
+            try {
+                tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+            } catch {
+                // Server falls back to its default zone.
+            }
+            const response = await fetch(`/api/admin/performance?days=${days}&tz=${encodeURIComponent(tz)}`, { cache: 'no-store' });
             const payload = await response.json();
             if (!response.ok) throw new Error(payload.error || 'Không thể tải số liệu hiệu suất');
             setStats(payload);
@@ -225,7 +231,6 @@ export default function AdminPerformancePage() {
 
     const s = stats?.summary || {};
     const daily = stats?.daily || [];
-    const hourly = stats?.hourly || [];
     const labelEvery = daily.length > 45 ? 15 : daily.length > 14 ? 5 : 1;
     const zeroRate = s.searches_month ? Math.round((s.zero_result_searches_month / s.searches_month) * 100) : null;
     const lastBackup = stats?.jobs?.cloud_backup?.last;
@@ -264,8 +269,6 @@ export default function AdminPerformancePage() {
                     <section className="admin-perf-charts">
                         <LineChart title="Lượt truy cập theo ngày" data={daily} valueKey="pageviews" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
                         <LineChart title="Lượt tìm kiếm theo ngày" data={daily} valueKey="searches" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
-                        <LineChart title="Truy cập theo giờ (hôm nay)" data={hourly} valueKey="pageviews" labelKey="hour" formatLabel={(h) => `${h}h`} labelEvery={3} />
-                        <LineChart title="Tìm kiếm theo giờ (hôm nay)" data={hourly} valueKey="searches" labelKey="hour" formatLabel={(h) => `${h}h`} labelEvery={3} />
                         <LineChart title="Người dùng hoạt động theo ngày" wide data={daily} valueKey="active_users" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} headline="none" />
                     </section>
 
