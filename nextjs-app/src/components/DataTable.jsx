@@ -51,6 +51,16 @@ const formatDateForDisplay = (value) => {
     );
 };
 
+/** The browser's IANA time zone, so the server can store search history in the user's local time. */
+const userTimeZoneHeaders = () => {
+    try {
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return timeZone ? { 'X-User-Timezone': timeZone } : {};
+    } catch {
+        return {};
+    }
+};
+
 const CHANNEL_ACTIONS = [
     {
         id: 'add',
@@ -1058,7 +1068,7 @@ const DataTable = ({
             }
 
             const url = `${API_BASE}/api/data?page=${pageNum}&size=${pageSize}${query ? `&q=${encodeURIComponent(query)}` : ''}&sort=${encodeURIComponent(sortParam)}&order=${orderParam}&mode=${mode}${filterParams}&caption_search=${captionSearch ? '1' : '0'}`;
-            const response = await fetch(url, { signal });
+            const response = await fetch(url, { signal, headers: userTimeZoneHeaders() });
 
             if (!response.ok) throw new Error('Failed to fetch data');
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '../../../utils/supabase/server';
 import { queryVideos } from '../../../lib/localDb';
 import { recordSiteEvent } from '../../../lib/siteMetrics';
+import { localWallClock, validTimeZone } from '../../../lib/timeZone';
 
 let _cachedData = null;
 
@@ -75,7 +76,7 @@ export async function GET(request) {
 
         // Ghi log lịch sử tìm kiếm vẫn dùng Supabase
         if (page === 1 && query && query.trim()) {
-            logSearchHistory(supabase, query, mode, total, user?.email);
+            logSearchHistory(supabase, query, mode, total, user?.email, validTimeZone(request.headers.get('x-user-timezone')));
         }
         if (page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
             recordSiteEvent({
@@ -95,20 +96,43 @@ export async function GET(request) {
     }
 }
 
-async function logSearchHistory(supabase, query, mode, totalCount, email) {
+let searchHistoryHasLocalTime = true;
+
+function isMissingColumnError(error) {
+    const text = [error?.message, error?.details, error?.hint].filter(Boolean).join(' ').toLowerCase();
+    return text.includes('user_timezone') || text.includes('created_at_local');
+}
+
+/**
+ * created_at stays an absolute UTC timestamp; user_timezone + created_at_local store the
+ * user's own zone and wall-clock time (needs supabase/search_history_user_timezone.sql).
+ */
+async function logSearchHistory(supabase, query, mode, totalCount, email, timeZone) {
     if (!supabase) return;
     try {
         const keywords = query.split(',').map(k => k.trim()).filter(k => k);
+        const row = {
+            full_query: query,
+            keywords: keywords,
+            search_mode: mode,
+            results_count: totalCount,
+            user_email: email,
+        };
 
-        await supabase
-            .from('search_history')
-            .insert([{
-                full_query: query,
-                keywords: keywords,
-                search_mode: mode,
-                results_count: totalCount,
-                user_email: email
+        if (timeZone && searchHistoryHasLocalTime) {
+            const { error } = await supabase.from('search_history').insert([{
+                ...row,
+                user_timezone: timeZone,
+                created_at_local: localWallClock(new Date(), timeZone),
             }]);
+            if (!error) return;
+            if (!isMissingColumnError(error)) throw error;
+            searchHistoryHasLocalTime = false;
+            console.warn('search_history is missing user_timezone/created_at_local; run supabase/search_history_user_timezone.sql');
+        }
+
+        const { error } = await supabase.from('search_history').insert([row]);
+        if (error) throw error;
     } catch (err) {
         console.error('❌ Failed to log search history:', err);
     }
