@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
     DatabaseBackup,
+    Inbox,
     Loader2,
     Lock,
     LogOut,
@@ -17,6 +18,7 @@ import {
 
 const NAV_ITEMS = [
     { href: '/admin/channels', label: 'Kênh & Video', description: 'Nguồn dữ liệu', icon: Youtube },
+    { href: '/admin/requests', label: 'Yêu cầu kênh', description: 'User thêm & report', icon: Inbox },
     { href: '/admin/accounts', label: 'Tài khoản', description: 'Quản trị viên', icon: Users },
     { href: '/admin/backups', label: 'Sao lưu', description: 'Phục hồi dữ liệu', icon: DatabaseBackup },
 ];
