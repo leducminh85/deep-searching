@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { startDailyUpdateTask, stopDailyUpdateTask } from '../../../../../lib/dailyUpdateTask';
+import { startCloudBackup } from '../../../../../lib/cloudBackupTask';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,18 @@ export async function POST(request) {
     }
 
     const action = body?.action ?? 'start';
+    if (action === 'backup') {
+        try {
+            const result = startCloudBackup({ trigger: 'cron' });
+            return NextResponse.json({
+                triggered_by: 'cron',
+                started: result.started,
+                ...result.status,
+            }, { status: result.started ? 202 : 200 });
+        } catch (err) {
+            return NextResponse.json({ triggered_by: 'cron', error: err.message }, { status: 409 });
+        }
+    }
     if (action === 'stop') {
         const result = stopDailyUpdateTask();
         return NextResponse.json({
