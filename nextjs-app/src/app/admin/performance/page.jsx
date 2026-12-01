@@ -172,7 +172,8 @@ function LineChart({ title, wide = false, data, valueKey, labelKey, formatLabel 
                     </div>
                     <div className="admin-perf-xaxis" aria-hidden="true">
                         {data.map((item, index) => (
-                            (index % labelEvery === 0 || index === count - 1) && (
+                            // Every Nth label plus the last one, skipping an Nth label that would crowd the last.
+                            (index === count - 1 || (index % labelEvery === 0 && count - 1 - index >= labelEvery / 2)) && (
                                 <span
                                     key={item[labelKey]}
                                     className={index === 0 ? 'first' : index === count - 1 ? 'last' : ''}
@@ -198,8 +199,8 @@ function fmtAvg(value) {
     return value.toLocaleString('vi-VN', { maximumFractionDigits: value < 10 ? 1 : 0 });
 }
 
-/** All-time search habit: average searches per day in each hour (viewer's time zone). */
-function SearchHourChart({ profile, timeZone }) {
+/** Search habit: average searches per day in each hour over the last 3 months (viewer's time zone). */
+function SearchHourChart({ profile }) {
     const [hover, setHover] = useState(null);
     const hours = profile?.hours || [];
     const max = Math.max(...hours.map((item) => item.avg_per_day), 0);
@@ -210,15 +211,7 @@ function SearchHourChart({ profile, timeZone }) {
     return (
         <article className="admin-panel admin-perf-chart wide">
             <div className="admin-panel-header">
-                <div>
-                    <h3>Khung giờ tìm kiếm (trung bình mỗi ngày)</h3>
-                    <p>{timeZone} · {fmt(profile?.total)} lượt trong {fmt(profile?.days)} ngày</p>
-                </div>
-                {peak && (
-                    <strong className="admin-perf-chart-total" title="Khung giờ tìm kiếm nhiều nhất">
-                        Cao nhất {hourRange(peak.hour)}
-                    </strong>
-                )}
+                <h3>Khung giờ tìm kiếm</h3>
             </div>
             <div className="admin-perf-plot">
                 <div className="admin-perf-yaxis" aria-hidden="true">
@@ -309,7 +302,8 @@ export default function AdminPerformancePage() {
 
     const s = stats?.summary || {};
     const daily = stats?.daily || [];
-    const labelEvery = daily.length > 45 ? 15 : daily.length > 14 ? 5 : 1;
+    // About five date labels per chart, whatever the range (charts are narrow in the 3-column row).
+    const labelEvery = Math.max(1, Math.ceil(daily.length / 5));
     const zeroRate = s.searches_month ? Math.round((s.zero_result_searches_month / s.searches_month) * 100) : null;
     const lastBackup = stats?.jobs?.cloud_backup?.last;
 
@@ -347,8 +341,8 @@ export default function AdminPerformancePage() {
                     <section className="admin-perf-charts">
                         <LineChart title="Lượt truy cập theo ngày" data={daily} valueKey="pageviews" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
                         <LineChart title="Lượt tìm kiếm theo ngày" data={daily} valueKey="searches" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
-                        <SearchHourChart profile={stats.searches_by_hour} timeZone={stats.time_zone} />
-                        <LineChart title="Người dùng hoạt động theo ngày" wide data={daily} valueKey="active_users" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} headline="none" />
+                        <LineChart title="Người dùng hoạt động theo ngày" data={daily} valueKey="active_users" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} headline="none" />
+                        <SearchHourChart profile={stats.searches_by_hour} />
                     </section>
 
                     <section className="admin-panel">
