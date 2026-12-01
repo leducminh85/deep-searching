@@ -6260,3 +6260,33 @@ th {
 .admin-perf-chart.wide {
   grid-column: 1 / -1;
 }
+
+/* Admin content scroller: same thin teal scrollbar as the admin tables. */
+.admin-content,
+.admin-req-list {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 184, 166, 0.72) rgba(15, 23, 42, 0.42);
+}
+
+.admin-content::-webkit-scrollbar,
+.admin-req-list::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.admin-content::-webkit-scrollbar-track,
+.admin-req-list::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.42);
+  border-radius: 999px;
+}
+
+.admin-content::-webkit-scrollbar-thumb,
+.admin-req-list::-webkit-scrollbar-thumb {
+  border: 2px solid rgba(15, 23, 42, 0.42);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(20, 184, 166, 0.95), rgba(99, 102, 241, 0.8));
+}
+
+.admin-content:has(.admin-management-page) {
+  padding-right: 6px;
+}
