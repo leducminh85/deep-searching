@@ -18,8 +18,8 @@ import yt_dlp
 
 load_dotenv()
 
-MODEL = os.getenv("V3_OLLAMA_MODEL", "qwen2.5:7b")
-ANALYSIS_VERSION = "v3-qwen2.5-7b-detailed"
+MODEL = os.getenv("V3_OLLAMA_MODEL", "qwen3.5:9b")
+ANALYSIS_VERSION = "v3-" + re.sub(r"[^a-z0-9.]+", "-", MODEL.lower()).strip("-") + "-detailed"
 DEFAULT_TARGET_DB = "deep_searching_v3"
 DEFAULT_LIMIT = int(os.getenv("V3_ANALYSIS_LIMIT", "10000"))
 DEFAULT_WORKERS = int(os.getenv("V3_ANALYSIS_WORKERS", "4"))
@@ -378,9 +378,10 @@ def generate_summary(caption_text, row_id, title="", channel_name="", published_
                 model=MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 stream=False,
+                think=False,
                 options={
                     "num_ctx": int(os.getenv("V3_OLLAMA_NUM_CTX", "32768")),
-                    "num_predict": int(os.getenv("V3_OLLAMA_NUM_PREDICT", "2600")),
+                    "num_predict": int(os.getenv("V3_OLLAMA_NUM_PREDICT", "3200")),
                     "temperature": float(os.getenv("V3_OLLAMA_TEMPERATURE", "0.25")),
                     "top_p": float(os.getenv("V3_OLLAMA_TOP_P", "0.9")),
                 },
@@ -546,7 +547,7 @@ def main():
         log("Không còn video cần xử lý.")
         return
 
-    log(f"Bắt đầu chạy với {args.workers} luồng. Qwen 7B nặng hơn, nên ưu tiên chất lượng hơn tốc độ.")
+    log(f"Bắt đầu chạy với {args.workers} luồng. Qwen 3.5 9B nặng hơn, nên ưu tiên chất lượng hơn tốc độ.")
     workers = max(args.workers, 1)
     completed = 0
     submitted = 0

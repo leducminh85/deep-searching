@@ -10,8 +10,8 @@ import uuid
 import ollama
 import yt_dlp
 
-MODEL = os.getenv("V3_OLLAMA_MODEL") or os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
-ANALYSIS_VERSION = "v3-qwen2.5-7b-detailed"
+MODEL = os.getenv("V3_OLLAMA_MODEL") or os.getenv("OLLAMA_MODEL", "qwen3.5:9b")
+ANALYSIS_VERSION = "v3-" + re.sub(r"[^a-z0-9.]+", "-", MODEL.lower()).strip("-") + "-detailed"
 MIN_CAPTION_CHARS = int(os.getenv("V3_MIN_CAPTION_CHARS", "50"))
 MIN_SUMMARY_WORDS = int(os.getenv("V3_MIN_SUMMARY_WORDS", "180"))
 MAX_AI_RETRIES = int(os.getenv("DB_ANALYSIS_MAX_AI_RETRIES", "3"))
@@ -190,8 +190,26 @@ def is_bad_v3_summary(summary):
         "PEOPLE",
         "TIMELINE",
         "SEARCH KEYWORDS",
+        "ONE-SENTENCE SEARCH DESCRIPTION",
     ]
-    return len(text.split()) < MIN_SUMMARY_WORDS or not all(section in upper_text for section in required_sections)
+    if len(text.split()) < MIN_SUMMARY_WORDS or not all(section in upper_text for section in required_sections):
+        return True
+    return has_repetition_loop(text)
+
+
+def has_repetition_loop(text, min_repeats=4):
+    """True when the model got stuck repeating the same run of comma/line separated items."""
+    items = [item.strip().lower() for item in re.split(r"[,\n]", str(text or "")) if item.strip()]
+    for period in range(1, 9):
+        run = 0
+        for i in range(len(items) - period):
+            if items[i] == items[i + period]:
+                run += 1
+                if run >= max(period * min_repeats, 8):
+                    return True
+            else:
+                run = 0
+    return False
 
 
 def strip_invalid_unicode(text):
@@ -408,9 +426,10 @@ def generate_summary(caption_text, video_id, title="", channel_name="", publishe
                 model=MODEL,
                 messages=[{"role": "user", "content": prompt}],
                 stream=False,
+                think=False,
                 options={
                     "num_ctx": int(os.getenv("V3_OLLAMA_NUM_CTX", os.getenv("OLLAMA_NUM_CTX", "32768"))),
-                    "num_predict": int(os.getenv("V3_OLLAMA_NUM_PREDICT", os.getenv("OLLAMA_NUM_PREDICT", "2600"))),
+                    "num_predict": int(os.getenv("V3_OLLAMA_NUM_PREDICT", os.getenv("OLLAMA_NUM_PREDICT", "3200"))),
                     "temperature": float(os.getenv("V3_OLLAMA_TEMPERATURE", os.getenv("OLLAMA_TEMPERATURE", "0.25"))),
                     "top_p": float(os.getenv("V3_OLLAMA_TOP_P", "0.9")),
                 },

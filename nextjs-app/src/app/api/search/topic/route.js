@@ -14,7 +14,7 @@ import {
 } from '../../../../lib/searchTopicPlan';
 import { recordSiteEvent } from '../../../../lib/siteMetrics';
 
-const DEFAULT_MODEL = 'qwen2.5:7b';
+const DEFAULT_MODEL = 'qwen3.5:9b';
 const MAX_TOPIC_LENGTH = 240;
 const BASE_GENERIC_SEARCH_TERMS = [
     'cac', 'nhung', 'mot', 'vung', 'viec', 'vu', 'bi', 'o', 'tai', 'trong', 'ngoai', 'cua', 'va', 'hoac', 'la', 'co', 'khong',
@@ -202,6 +202,7 @@ async function generatePlanWithOllama(topic, corpusHints = [], listInfo = { expl
             body: JSON.stringify({
                 model,
                 stream: false,
+                think: false,
                 format: 'json',
                 options: {
                     temperature: 0.1,
