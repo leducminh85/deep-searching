@@ -52,7 +52,7 @@ function shortDay(day) {
 
 function niceCeiling(max) {
     if (max <= 4) return 4;
-    const magnitude = 10 ** Math.floor(Math.log10(max));
+    const magnitude = 10 ** Math.floor(Math.log10(max / 4));
     const step = [1, 2, 2.5, 5, 10].find((factor) => factor * magnitude >= max / 4) * magnitude;
     return Math.ceil(max / step) * step;
 }
@@ -189,6 +189,84 @@ function LineChart({ title, wide = false, data, valueKey, labelKey, formatLabel 
     );
 }
 
+function hourRange(hour) {
+    return `${hour}h–${hour + 1}h`;
+}
+
+function fmtAvg(value) {
+    if (!value) return '0';
+    return value.toLocaleString('vi-VN', { maximumFractionDigits: value < 10 ? 1 : 0 });
+}
+
+/** All-time search habit: average searches per day in each hour (viewer's time zone). */
+function SearchHourChart({ profile, timeZone }) {
+    const [hover, setHover] = useState(null);
+    const hours = profile?.hours || [];
+    const max = Math.max(...hours.map((item) => item.avg_per_day), 0);
+    const top = niceCeiling(max);
+    const peak = max > 0 ? hours.reduce((best, item) => (item.avg_per_day > best.avg_per_day ? item : best), hours[0]) : null;
+    const hovered = hover === null ? null : hours[hover];
+
+    return (
+        <article className="admin-panel admin-perf-chart wide">
+            <div className="admin-panel-header">
+                <div>
+                    <h3>Khung giờ tìm kiếm (trung bình mỗi ngày)</h3>
+                    <p>{timeZone} · {fmt(profile?.total)} lượt trong {fmt(profile?.days)} ngày</p>
+                </div>
+                {peak && (
+                    <strong className="admin-perf-chart-total" title="Khung giờ tìm kiếm nhiều nhất">
+                        Cao nhất {hourRange(peak.hour)}
+                    </strong>
+                )}
+            </div>
+            <div className="admin-perf-plot">
+                <div className="admin-perf-yaxis" aria-hidden="true">
+                    <span>{fmtAvg(top)}</span>
+                    <span>{fmtAvg(top / 2)}</span>
+                    <span>0</span>
+                </div>
+                <div className="admin-perf-area">
+                    <div className="admin-perf-bars" onMouseLeave={() => setHover(null)}>
+                        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="admin-perf-bars-grid">
+                            <line x1="0" x2="100" y1="0" y2="0" className="grid" />
+                            <line x1="0" x2="100" y1="50" y2="50" className="grid" />
+                            <line x1="0" x2="100" y1="100" y2="100" className="baseline" />
+                        </svg>
+                        {hours.map((item, index) => (
+                            <button
+                                key={item.hour}
+                                type="button"
+                                className={`admin-perf-bar-col ${peak && item.hour === peak.hour ? 'peak' : ''} ${hover === index ? 'active' : ''}`}
+                                aria-label={`${hourRange(item.hour)}: trung bình ${fmtAvg(item.avg_per_day)} lượt mỗi ngày, ${Math.round(item.share * 100)}% tổng`}
+                                onMouseEnter={() => setHover(index)}
+                                onFocus={() => setHover(index)}
+                                onBlur={() => setHover(null)}
+                            >
+                                <span style={{ height: top ? `${(item.avg_per_day / top) * 100}%` : 0 }} />
+                            </button>
+                        ))}
+                        {hovered && (
+                            <div
+                                className={`admin-perf-tooltip ${hover > 17 ? 'left' : ''}`}
+                                style={{ left: `${((hover + 0.5) / hours.length) * 100}%` }}
+                                role="status"
+                            >
+                                <small>{hourRange(hovered.hour)}</small>
+                                <strong>{fmtAvg(hovered.avg_per_day)} lượt/ngày</strong>
+                                <small>{Math.round(hovered.share * 100)}% tổng · {fmt(hovered.searches)} lượt</small>
+                            </div>
+                        )}
+                    </div>
+                    <div className="admin-perf-bar-labels" aria-hidden="true">
+                        {hours.map((item) => <span key={item.hour}>{item.hour % 3 === 0 ? `${item.hour}h` : ''}</span>)}
+                    </div>
+                </div>
+            </div>
+        </article>
+    );
+}
+
 export default function AdminPerformancePage() {
     const [days, setDays] = useState(30);
     const [stats, setStats] = useState(null);
@@ -269,6 +347,7 @@ export default function AdminPerformancePage() {
                     <section className="admin-perf-charts">
                         <LineChart title="Lượt truy cập theo ngày" data={daily} valueKey="pageviews" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
                         <LineChart title="Lượt tìm kiếm theo ngày" data={daily} valueKey="searches" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} />
+                        <SearchHourChart profile={stats.searches_by_hour} timeZone={stats.time_zone} />
                         <LineChart title="Người dùng hoạt động theo ngày" wide data={daily} valueKey="active_users" labelKey="day" formatLabel={shortDay} labelEvery={labelEvery} headline="none" />
                     </section>
 
