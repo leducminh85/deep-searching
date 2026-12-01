@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { recordSiteEvent } from '../../../lib/siteMetrics';
 
 function clean(value, limit) {
   return String(value || '')
@@ -23,6 +24,12 @@ export async function POST(request) {
     path: clean(payload?.path, 1000),
     occurredAt: new Date().toISOString(),
   }));
+
+  recordSiteEvent({
+    type: 'client_error',
+    path: clean(payload?.path, 300).split('?')[0] || null,
+    query: clean(payload?.message, 500) || null,
+  });
 
   return new NextResponse(null, { status: 204 });
 }

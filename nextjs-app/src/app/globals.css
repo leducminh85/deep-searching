@@ -6028,3 +6028,235 @@ th {
     grid-row: 1 / span 3;
   }
 }
+
+/* ---- Admin: performance ---- */
+.admin-perf-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.admin-perf-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.admin-perf-tile small b {
+  color: var(--text-color);
+}
+
+.admin-perf-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr));
+  gap: 1rem;
+}
+
+.admin-perf-chart-total {
+  color: var(--text-color);
+  font-size: 1.2rem;
+}
+
+.admin-perf-plot {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  padding: 1rem 1.25rem 0.75rem 0.25rem;
+}
+
+.admin-perf-yaxis {
+  height: 170px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-right: 0.6rem;
+  margin-top: -0.45em;
+  margin-bottom: -0.45em;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.admin-perf-area {
+  min-width: 0;
+}
+
+.admin-perf-canvas {
+  position: relative;
+  height: 170px;
+  outline: none;
+  cursor: crosshair;
+}
+
+.admin-perf-canvas:focus-visible {
+  box-shadow: 0 0 0 2px var(--focus-ring);
+  border-radius: 4px;
+}
+
+.admin-perf-canvas svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.admin-perf-canvas svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.admin-perf-canvas .grid {
+  stroke: var(--glass-border);
+  stroke-width: 1;
+}
+
+.admin-perf-canvas .baseline {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.admin-perf-canvas .area {
+  fill: var(--primary-color);
+  opacity: 0.12;
+}
+
+.admin-perf-canvas .line {
+  fill: none;
+  stroke: var(--primary-color);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.admin-perf-canvas .crosshair {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.admin-perf-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  box-shadow: 0 0 0 2px var(--surface-color);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.admin-perf-dot.single {
+  width: 8px;
+  height: 8px;
+}
+
+.admin-perf-xaxis {
+  position: relative;
+  height: 22px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.admin-perf-xaxis span {
+  position: absolute;
+  top: 6px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.admin-perf-xaxis span.first {
+  transform: none;
+}
+
+.admin-perf-xaxis span.last {
+  transform: translateX(-100%);
+}
+
+.admin-perf-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translate(10px, 0);
+  pointer-events: none;
+  background: var(--search-control-elevated-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  display: grid;
+  gap: 0.1rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.admin-perf-tooltip.left {
+  transform: translate(calc(-100% - 10px), 0);
+}
+
+.admin-perf-tooltip small {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.admin-perf-tooltip strong {
+  color: var(--text-color);
+}
+
+.admin-perf-system {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+
+.admin-perf-system div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--glass-border);
+  font-size: 0.86rem;
+}
+
+.admin-perf-system span {
+  color: var(--text-muted);
+}
+
+.admin-perf-system strong {
+  color: var(--text-color);
+  text-align: right;
+}
+
+.admin-perf-table summary {
+  padding: 1rem;
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--text-color);
+}
+
+.admin-perf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-perf-toolbar .admin-muted {
+  margin-left: auto;
+  font-size: 0.84rem;
+}
+
+@media (max-width: 1000px) {
+  .admin-perf-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-perf-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.admin-perf-chart.wide {
+  grid-column: 1 / -1;
+}
