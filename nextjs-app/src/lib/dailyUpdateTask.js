@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getPool } from './localDb';
-import { listAdminChannels } from './adminDb';
+import { listAdminChannels, listQueuedAdminChannels, promoteQueuedAdminChannel } from './adminDb';
 import { syncChannelVideos } from './youtubeChannelSync';
 
 const MAX_LOGS = 1200;
@@ -578,6 +578,25 @@ async function runDatabaseAnalysis() {
     }
 }
 
+/** Moves every queued channel into the channel list; returns the ids of the promoted channels. */
+async function promoteQueuedChannels() {
+    const queued = await listQueuedAdminChannels();
+    if (!queued.length) return new Set();
+
+    addLog('info', `Đưa ${queued.length} kênh từ danh sách chờ vào app.`);
+    const promotedIds = new Set();
+    for (const item of queued) {
+        throwIfStopRequested();
+        try {
+            const result = await promoteQueuedAdminChannel(item.id);
+            if (result?.channel?.id) promotedIds.add(String(result.channel.id));
+        } catch (err) {
+            addLog('danger', `${item.channel_url}: không đưa được vào app (${err.message || 'lỗi'})`);
+        }
+    }
+    return promotedIds;
+}
+
 async function runChannelSyncQueue(channels) {
     const concurrency = Math.max(Number(process.env.DAILY_CHANNEL_SYNC_CONCURRENCY || DEFAULT_CHANNEL_SYNC_CONCURRENCY), 1);
     let nextIndex = 0;
@@ -648,7 +667,14 @@ async function runDailyUpdate({ mode = 'all' } = {}) {
     try {
         throwIfStopRequested();
         if (!analysisOnly) {
-            const channels = (await listAdminChannels()).filter((channel) => channel.channel_url || channel.source_channel_url);
+            const promotedIds = await promoteQueuedChannels();
+            throwIfStopRequested();
+            const allChannels = (await listAdminChannels()).filter((channel) => channel.channel_url || channel.source_channel_url);
+            // Newly promoted queue channels sync first, then the existing channels.
+            const channels = [
+                ...allChannels.filter((channel) => promotedIds.has(String(channel.id))),
+                ...allChannels.filter((channel) => !promotedIds.has(String(channel.id))),
+            ];
             throwIfStopRequested();
             setProgress({
                 channelsTotal: channels.length,
