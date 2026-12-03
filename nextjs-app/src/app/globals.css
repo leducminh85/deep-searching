@@ -7052,3 +7052,33 @@ th {
   justify-content: flex-end;
   gap: 0.5rem;
 }
+
+/* ---- Keyword tags: capped at 3 rows, then scroll ---- */
+.search-tags-scroll {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0.5rem;
+  /* 3 rows of 24px tags + 2 gaps + vertical padding */
+  max-height: calc(3 * 24px + 2 * 6px + 12px);
+  padding: 6px 6px 6px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--primary-color) 55%, transparent) transparent;
+}
+
+.search-tags-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.search-tags-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.search-tags-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--primary-color) 55%, transparent);
+  border-radius: 999px;
+}

@@ -806,6 +806,13 @@ const DataTable = ({
     const [isSearchModeOpen, setIsSearchModeOpen] = useState(false);
     const [searchHistory, setSearchHistory] = useState([]);
     const aiTopicInputRef = useRef(null);
+    const searchTagsScrollRef = useRef(null);
+
+    // The tag area is capped at 3 rows; keep the input row in view as tags are added.
+    useEffect(() => {
+        const box = searchTagsScrollRef.current;
+        if (box) box.scrollTop = box.scrollHeight;
+    }, [searchTags.length]);
     const [keywordInputFocused, setKeywordInputFocused] = useState(false);
 
     // Pagination state
@@ -2627,7 +2634,7 @@ const DataTable = ({
                         borderRadius: '10px',
                         minHeight: 'var(--search-control-height)',
                         minWidth: '280px',
-                        flexWrap: 'wrap'
+                        flexWrap: 'nowrap'
                     }}>
 
                         {keywordInputFocused && !inputValue && searchTags.length === 0 && (
@@ -2637,10 +2644,13 @@ const DataTable = ({
                             />
                         )}
 
+                        <div className="search-tags-scroll" ref={searchTagsScrollRef}>
                         {searchTags.map((tag, index) => (
                             <span key={index} style={{
                                 background: `hsl(${(index * 137) % 360}, 70%, 50%)`,
                                 color: 'white',
+                                height: '24px',
+                                boxSizing: 'border-box',
                                 padding: '2px 8px',
                                 borderRadius: '6px',
                                 fontSize: '0.85rem',
@@ -2694,12 +2704,15 @@ const DataTable = ({
                                     background: 'transparent',
                                     outline: 'none',
                                     color: 'var(--text-color)',
-                                    padding: '4px 0',
-                                    height: 'auto'
+                                    padding: '2px 0',
+                                    height: '24px'
                                 }}
                             />
 
-                            {/* Autocomplete Dropdown - now relative to input area */}
+                        </div>
+                        </div>
+
+                            {/* Autocomplete dropdown sits outside the scrolling tag area so it is not clipped */}
                             {showSuggestions && suggestions.length > 0 && (
                                 <div className="autocomplete-dropdown">
                                     {suggestions.map((item, idx) => {
@@ -2735,7 +2748,6 @@ const DataTable = ({
                                     })}
                                 </div>
                             )}
-                        </div>
                         <div style={{
                             display: 'flex',
                             alignItems: 'center',
