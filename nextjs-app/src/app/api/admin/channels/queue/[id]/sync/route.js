@@ -3,6 +3,7 @@ import { promoteQueuedAdminChannel } from '../../../../../../../lib/adminDb';
 import { requireAdmin } from '../../../../../../../lib/adminAuth';
 import { analyzeVideosForChannel } from '../../../../../../../lib/videoAnalysisRunner';
 import { startChannelSync } from '../../../../../../../lib/youtubeChannelSync';
+import { queueNotificationSafe } from '../../../../../../../lib/notifications';
 
 export async function POST(request, { params }) {
     const unauthorized = await requireAdmin();
@@ -19,6 +20,15 @@ export async function POST(request, { params }) {
         const started = startChannelSync(result.channel, rawUrl, {
             afterSync: async ({ result: syncResult }) => {
                 const channelName = syncResult?.channel?.channelName || result.channel.channel_name;
+                if (!result.alreadyExists) {
+                    await queueNotificationSafe({
+                        type: 'channel_added',
+                        title: `Kênh mới: ${channelName}`,
+                        body: 'Video của kênh đã có trong hệ thống.',
+                        audience: 'all',
+                        meta: { channels: [channelName] },
+                    });
+                }
                 await analyzeVideosForChannel({
                     id: result.channel.id,
                     channel_name: channelName,

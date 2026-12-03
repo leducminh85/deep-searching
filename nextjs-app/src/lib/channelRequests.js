@@ -7,6 +7,7 @@
  * running the normal YouTube sync + analysis for that channel.
  */
 import { getSupabaseAdminClient } from './adminUsers';
+import { queueNotificationSafe } from './notifications';
 import {
     enqueueAdminChannel,
     findExistingAdminChannelByUrl,
@@ -95,6 +96,12 @@ export async function deleteChannelRequests(ids) {
  * Moves the channels of the given requests into the admin channel queue.
  * Channels already in the app or already queued are skipped.
  */
+function channelLabel(url) {
+    const clean = String(url || '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+    const handle = clean.match(/\/(@[^/]+)/);
+    return handle ? handle[1] : clean.split('/').pop() || clean;
+}
+
 export async function approveChannelRequests(ids) {
     const wanted = new Set((Array.isArray(ids) ? ids : [ids]).map(String));
     const requests = (await listChannelRequests()).filter((item) => wanted.has(String(item.id)));
@@ -111,6 +118,19 @@ export async function approveChannelRequests(ids) {
         }
         await enqueueAdminChannel({ channelUrl: request.channel_url });
         result.queued += 1;
+
+        // Everyone who asked for this channel hears that it was approved (after admin review).
+        const requesters = requests
+            .filter((item) => item.action_type === 'add' && item.channel_url.toLowerCase() === key && item.user_email)
+            .map((item) => item.user_email);
+        await queueNotificationSafe({
+            type: 'request_approved',
+            title: 'Kênh bạn đề xuất đã được duyệt',
+            body: `${channelLabel(request.channel_url)} đã được duyệt và sẽ có video sau lần cập nhật tới.`,
+            audience: 'users',
+            recipients: requesters,
+            meta: { channel_url: request.channel_url },
+        });
     }
     return result;
 }
