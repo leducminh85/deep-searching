@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download } from 'lucide-react';
+import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2 } from 'lucide-react';
 import SearchCat from './SearchCat';
+import SearchHistoryDropdown from './SearchHistoryDropdown';
 
 
 const removeAccents = (str) => {
@@ -274,18 +275,28 @@ const AiTopicSearchPanelCompact = ({
     onAddTerm,
     onRemoveTerm,
     onRunSearch,
+    history = [],
+    onSelectHistory,
+    inputRef,
 }) => {
     const hasEditablePlan = Boolean(editablePlan?.groups?.length) && !loading;
+    const [topicFocused, setTopicFocused] = useState(false);
+    const showHistory = topicFocused && !topic.trim() && history.length > 0;
 
     return (
         <div className="ai-search-panel">
             <div className="ai-topic-input-row">
+                <div className="ai-topic-input-wrap">
                 <input
+                    ref={inputRef}
                     type="text"
                     className="ai-topic-input"
                     value={topic}
                     onChange={(event) => onTopicChange(event.target.value)}
+                    onFocus={() => setTopicFocused(true)}
+                    onBlur={() => setTopicFocused(false)}
                     onKeyDown={(event) => {
+                        if (event.key === 'Escape') setTopicFocused(false);
                         if (event.key === 'Enter' && topic.trim() && !loading) {
                             event.preventDefault();
                             onGenerate();
@@ -294,6 +305,13 @@ const AiTopicSearchPanelCompact = ({
                     placeholder="Nhập chủ đề. Ví dụ: Karen gets arrested in airport"
                     aria-label="Chủ đề tìm kiếm AI"
                 />
+                {showHistory && (
+                    <SearchHistoryDropdown
+                        items={history}
+                        onSelect={onSelectHistory}
+                    />
+                )}
+                </div>
                 <div className="ai-topic-actions">
                     <button
                         type="button"
@@ -691,6 +709,41 @@ const CustomDatePicker = ({ id, label, value, onChange, rangeStart, rangeEnd }) 
     );
 };
 
+const toLocalDateString = (date) => {
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/** "Last N days" ending today, recomputed every time so saved presets roll forward. */
+const datePresetRange = (days) => {
+    const end = new Date();
+    const start = new Date();
+    start.setDate(end.getDate() - days);
+    return { start: toLocalDateString(start), end: toLocalDateString(end) };
+};
+
+const formatPresetDate = (value) => (value ? value.split('-').reverse().join('/') : '');
+
+const describePresetFilters = (filters = {}, totalChannels = 0) => {
+    const parts = [];
+    const fmt = (value) => new Intl.NumberFormat('vi-VN').format(Number(value));
+    if (filters.minViews && filters.maxViews) parts.push(`${fmt(filters.minViews)} – ${fmt(filters.maxViews)} lượt xem`);
+    else if (filters.minViews) parts.push(`≥ ${fmt(filters.minViews)} lượt xem`);
+    else if (filters.maxViews) parts.push(`≤ ${fmt(filters.maxViews)} lượt xem`);
+
+    if (filters.datePresetDays) parts.push(`${filters.datePresetDays} ngày gần nhất`);
+    else if (filters.startDate && filters.endDate) parts.push(`${formatPresetDate(filters.startDate)} – ${formatPresetDate(filters.endDate)}`);
+    else if (filters.startDate) parts.push(`từ ${formatPresetDate(filters.startDate)}`);
+    else if (filters.endDate) parts.push(`đến ${formatPresetDate(filters.endDate)}`);
+
+    if (Array.isArray(filters.selectedChannels)) {
+        parts.push(`${filters.selectedChannels.length}${totalChannels ? `/${totalChannels}` : ''} kênh`);
+    } else {
+        parts.push('tất cả kênh');
+    }
+    return parts.join(' · ');
+};
+
 const DataTable = ({
     highlightEnabled,
     searchMode,
@@ -751,6 +804,9 @@ const DataTable = ({
     const [visibleRows, setVisibleRows] = useState(50);
     const [showScrollTop, setShowScrollTop] = useState(false);
     const [isSearchModeOpen, setIsSearchModeOpen] = useState(false);
+    const [searchHistory, setSearchHistory] = useState([]);
+    const aiTopicInputRef = useRef(null);
+    const [keywordInputFocused, setKeywordInputFocused] = useState(false);
 
     // Pagination state
     const [page, setPage] = useState(1);
@@ -770,6 +826,13 @@ const DataTable = ({
     const [channelMetaByName, setChannelMetaByName] = useState({});
     const [channelFilterQuery, setChannelFilterQuery] = useState('');
     const [isApplyingFilters, setIsApplyingFilters] = useState(false);
+    const [datePresetDays, setDatePresetDays] = useState(null);
+    const [filterPresets, setFilterPresets] = useState([]);
+    const [activePresetId, setActivePresetId] = useState(null);
+    const [presetMenuId, setPresetMenuId] = useState(null);
+    const [renamingPreset, setRenamingPreset] = useState(null); // { id, name }
+    const [savePresetName, setSavePresetName] = useState(null); // null = save form closed
+    const [presetError, setPresetError] = useState('');
 
     const API_BASE = '';
 
@@ -1160,6 +1223,63 @@ const DataTable = ({
         }
     };
 
+    // ---- SEARCH HISTORY (last 5 searches of this account) ----
+    useEffect(() => {
+        let cancelled = false;
+        fetch(`${API_BASE}/api/me/search-history`, { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((result) => {
+                if (!cancelled && Array.isArray(result?.items)) setSearchHistory(result.items);
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
+
+    const recordSearchHistory = (entry) => {
+        fetch(`${API_BASE}/api/me/search-history`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(entry),
+        })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((result) => {
+                if (Array.isArray(result?.items)) setSearchHistory(result.items);
+            })
+            .catch(() => {});
+    };
+
+    // Picking a history item only fills the input and search mode; the user presses search.
+    const applySearchHistoryItem = (item) => {
+        if (item.mode === 'ai') {
+            setActiveSearchTab('ai');
+            // Only the topic line; the user presses search to build fresh tags.
+            setAiTopicInput(item.topic || '');
+            setAiEditablePlan(null);
+            setAiTopicMeta(null);
+            setAiTopicWarning('');
+            setAiTermInputs({});
+            focusAfterRender(aiTopicInputRef);
+            return;
+        }
+
+        handleSearchTabChange('keyword');
+        if (item.mode !== searchMode) onToggleSearchMode();
+        setSearchTags(item.terms || []);
+        setInputValue('');
+        focusAfterRender(searchInputRef);
+    };
+
+    // Keep the caret in the input so the user can add a tag or press Enter right away.
+    function focusAfterRender(ref) {
+        window.setTimeout(() => {
+            const input = ref.current;
+            if (!input) return;
+            input.focus();
+            const end = input.value.length;
+            input.setSelectionRange?.(end, end);
+        }, 0);
+    }
+
     const handleSearch = () => {
         let newTags = [...searchTags];
         if (inputValue.trim()) {
@@ -1174,6 +1294,8 @@ const DataTable = ({
         setAppliedAdvancedSearch(null);
         setAdvancedSearchMeta(null);
         setActiveSearchTab('keyword');
+        setKeywordInputFocused(false);
+        if (newTags.length > 0) recordSearchHistory({ mode: searchMode, terms: newTags });
         setAiTopicError('');
         setPage(1);
         // Cancel any pending debounced fetch and in-flight request
@@ -1207,6 +1329,7 @@ const DataTable = ({
         setAiTopicError('');
         setAdvancedSearchMeta(null);
         setPage(1);
+        if (nextTopic) recordSearchHistory({ mode: 'ai', topic: nextTopic });
         return true;
     };
 
@@ -1485,6 +1608,7 @@ const DataTable = ({
 
     const handleKeyDown = (e) => {
         if (isSearchComposingRef.current || e.nativeEvent?.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Escape') setKeywordInputFocused(false);
 
         if (showSuggestions && suggestions.length > 0) {
             if (e.key === 'ArrowDown') {
@@ -1569,14 +1693,15 @@ const DataTable = ({
     };
 
     const resetAdvancedFilters = () => {
+        setDatePresetDays(null);
+        setActivePresetId(null);
         setMinViews('');
         setMaxViews('');
         setStartDate('');
         setEndDate('');
         setSelectedChannels(availableChannels);
         setChannelFilterQuery('');
-        setPage(1);
-        setAppliedFilters({});
+        // Only clears the draft; results change when the user presses "Áp dụng".
     };
 
     const normalizedAppliedSelectedChannels = useMemo(() => {
@@ -1652,12 +1777,125 @@ const DataTable = ({
     };
 
     const setDatePreset = (days) => {
-        const end = new Date();
-        const start = new Date();
-        start.setDate(end.getDate() - days);
+        const { start, end } = datePresetRange(days);
+        setStartDate(start);
+        setEndDate(end);
+        setDatePresetDays(days);
+    };
 
-        setStartDate(start.toISOString().split('T')[0]);
-        setEndDate(end.toISOString().split('T')[0]);
+    // ---- SAVED FILTER PRESETS ----
+    useEffect(() => {
+        let cancelled = false;
+        fetch(`${API_BASE}/api/me/filter-presets`, { cache: 'no-store' })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((result) => {
+                if (!cancelled && Array.isArray(result?.items)) setFilterPresets(result.items);
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
+
+    const currentPresetFilters = () => ({
+        minViews,
+        maxViews,
+        datePresetDays,
+        startDate: datePresetDays ? '' : startDate,
+        endDate: datePresetDays ? '' : endDate,
+        selectedChannels: arraysEqualAsSets(selectedChannels, availableChannels) ? null : selectedChannels,
+    });
+
+    const callPresetApi = async (method, body, query = '') => {
+        setPresetError('');
+        try {
+            const res = await fetch(`${API_BASE}/api/me/filter-presets${query}`, {
+                method,
+                headers: body ? { 'Content-Type': 'application/json' } : undefined,
+                body: body ? JSON.stringify(body) : undefined,
+            });
+            const result = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(result.error || 'Không lưu được bộ lọc');
+            if (Array.isArray(result.items)) setFilterPresets(result.items);
+            return result;
+        } catch (err) {
+            setPresetError(err.message || 'Không lưu được bộ lọc');
+            return null;
+        }
+    };
+
+    const applyFilterPreset = (preset) => {
+        const saved = preset.filters || {};
+        const range = saved.datePresetDays ? datePresetRange(saved.datePresetDays) : { start: saved.startDate || '', end: saved.endDate || '' };
+        const channels = Array.isArray(saved.selectedChannels)
+            ? saved.selectedChannels.filter((name) => availableChannels.includes(name))
+            : availableChannels;
+
+        setMinViews(saved.minViews || '');
+        setMaxViews(saved.maxViews || '');
+        setStartDate(range.start);
+        setEndDate(range.end);
+        setDatePresetDays(saved.datePresetDays || null);
+        setSelectedChannels(channels);
+        setChannelFilterQuery('');
+        setActivePresetId(preset.id);
+        setPresetMenuId(null);
+        setPage(1);
+        setAppliedFilters({
+            minViews: saved.minViews || '',
+            maxViews: saved.maxViews || '',
+            startDate: range.start,
+            endDate: range.end,
+            selectedChannels: channels,
+        });
+        setIsFilterOpen(false);
+    };
+
+    useEffect(() => {
+        if (!presetMenuId) return undefined;
+        const close = (event) => {
+            if (!event.target.closest?.('.filter-preset-icon-btn.confirm')) setPresetMenuId(null);
+        };
+        document.addEventListener('mousedown', close);
+        return () => document.removeEventListener('mousedown', close);
+    }, [presetMenuId]);
+
+    const submitSavePreset = async () => {
+        const name = String(savePresetName || '').trim();
+        if (!name) return;
+        const result = await callPresetApi('POST', { name, filters: currentPresetFilters() });
+        if (result?.item) {
+            setSavePresetName(null);
+            applyFilterPreset(result.item);
+        }
+    };
+
+    // The radio stays on only while the draft still equals the chosen preset.
+    const presetMatchesDraft = (preset) => {
+        const saved = preset.filters || {};
+        const draft = currentPresetFilters();
+        if (String(saved.minViews || '') !== String(draft.minViews || '')) return false;
+        if (String(saved.maxViews || '') !== String(draft.maxViews || '')) return false;
+        if ((saved.datePresetDays || null) !== (draft.datePresetDays || null)) return false;
+        if (!draft.datePresetDays && ((saved.startDate || '') !== (draft.startDate || '') || (saved.endDate || '') !== (draft.endDate || ''))) return false;
+        const savedChannels = Array.isArray(saved.selectedChannels)
+            ? saved.selectedChannels.filter((name) => availableChannels.includes(name))
+            : availableChannels;
+        return arraysEqualAsSets(selectedChannels, savedChannels);
+    };
+
+    const submitRenamePreset = async () => {
+        if (!renamingPreset) return;
+        const name = renamingPreset.name.trim();
+        if (!name) return;
+        const result = await callPresetApi('PATCH', { id: renamingPreset.id, name });
+        if (result) setRenamingPreset(null);
+    };
+
+    const removePreset = async (preset) => {
+        setPresetMenuId(null);
+        setRenamingPreset(null);
+        setFilterPresets((items) => items.filter((item) => item.id !== preset.id));
+        if (activePresetId === preset.id) setActivePresetId(null);
+        await callPresetApi('DELETE', null, `?id=${encodeURIComponent(preset.id)}`);
     };
 
     const headers = useMemo(() => {
@@ -2057,6 +2295,66 @@ const DataTable = ({
                 </div>
 
                 <div className="sidebar-content">
+                    {filterPresets.length > 0 && (
+                        <div className="filter-group filter-preset-group">
+                            <h3>Bộ lọc đã lưu</h3>
+                            <div className="filter-preset-list">
+                                {filterPresets.map((preset) => (
+                                    <div
+                                        key={preset.id}
+                                        className={`filter-preset-item ${activePresetId === preset.id && presetMatchesDraft(preset) ? 'active' : ''}`}
+                                    >
+                                        {renamingPreset?.id === preset.id ? (
+                                            <input
+                                                className="filter-preset-rename"
+                                                value={renamingPreset.name}
+                                                autoFocus
+                                                maxLength={60}
+                                                onChange={(event) => setRenamingPreset({ id: preset.id, name: event.target.value })}
+                                                onKeyDown={(event) => {
+                                                    if (event.key === 'Enter') submitRenamePreset();
+                                                    if (event.key === 'Escape') setRenamingPreset(null);
+                                                }}
+                                                onBlur={submitRenamePreset}
+                                            />
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                className="filter-preset-main"
+                                                onClick={() => applyFilterPreset(preset)}
+                                            >
+                                                <span className="filter-preset-radio" aria-hidden="true" />
+                                                <span className="filter-preset-text">
+                                                    <strong>{preset.name}</strong>
+                                                    <small>{describePresetFilters(preset.filters, availableChannels.length)}</small>
+                                                </span>
+                                            </button>
+                                        )}
+                                        <div className="filter-preset-actions">
+                                            <button
+                                                type="button"
+                                                className="filter-preset-icon-btn"
+                                                title="Đổi tên"
+                                                aria-label={`Đổi tên ${preset.name}`}
+                                                onClick={() => { setPresetMenuId(null); setRenamingPreset({ id: preset.id, name: preset.name }); }}
+                                            >
+                                                <Pencil size={15} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className={`filter-preset-icon-btn danger ${presetMenuId === preset.id ? 'confirm' : ''}`}
+                                                title={presetMenuId === preset.id ? 'Bấm lần nữa để xoá' : 'Xoá bộ lọc'}
+                                                aria-label={presetMenuId === preset.id ? `Xác nhận xoá ${preset.name}` : `Xoá ${preset.name}`}
+                                                onClick={() => (presetMenuId === preset.id ? removePreset(preset) : setPresetMenuId(preset.id))}
+                                            >
+                                                {presetMenuId === preset.id ? <span>Xoá?</span> : <Trash2 size={15} />}
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                     <div className="filter-group">
                         <h3>Khoảng lượt xem</h3>
                         <div className="side-by-side">
@@ -2106,7 +2404,7 @@ const DataTable = ({
                                 id="filter-start-date"
                                 label="Từ ngày"
                                 value={startDate}
-                                onChange={setStartDate}
+                                onChange={(value) => { setStartDate(value); setDatePresetDays(null); }}
                                 rangeStart={startDate}
                                 rangeEnd={endDate}
                             />
@@ -2114,7 +2412,7 @@ const DataTable = ({
                                 id="filter-end-date"
                                 label="Đến ngày"
                                 value={endDate}
-                                onChange={setEndDate}
+                                onChange={(value) => { setEndDate(value); setDatePresetDays(null); }}
                                 rangeStart={startDate}
                                 rangeEnd={endDate}
                             />
@@ -2175,14 +2473,43 @@ const DataTable = ({
                     </div>
                 </div>
 
-                <div className="sidebar-footer">
+                {presetError && <div className="filter-preset-error">{presetError}</div>}
+                {savePresetName !== null ? (
+                <div className="sidebar-footer filter-preset-save">
+                    <input
+                        type="text"
+                        value={savePresetName}
+                        autoFocus
+                        maxLength={60}
+                        placeholder="Tên bộ lọc"
+                        onChange={(event) => setSavePresetName(event.target.value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') submitSavePreset();
+                            if (event.key === 'Escape') setSavePresetName(null);
+                        }}
+                    />
+                    <button type="button" className="reset-btn" onClick={() => setSavePresetName(null)}>Huỷ</button>
+                    <button type="button" className="apply-btn" onClick={submitSavePreset} disabled={!savePresetName.trim()}>Lưu</button>
+                </div>
+                ) : (
+                <div className="sidebar-footer has-save">
                     <button
                         type="button"
                         onClick={resetAdvancedFilters}
                         className="reset-btn"
                         disabled={hasDefaultFilterDraft || isApplyingFilters}
                     >
-                        Đặt lại bộ lọc
+                        Đặt lại
+                    </button>
+                    <button
+                        type="button"
+                        className="reset-btn"
+                        onClick={() => { setPresetError(''); setSavePresetName(''); }}
+                        disabled={hasDefaultFilterDraft}
+                        title="Lưu bộ lọc hiện tại để dùng lại"
+                    >
+                        <Save size={16} />
+                        Lưu bộ lọc
                     </button>
                     <button
                         type="button"
@@ -2200,6 +2527,7 @@ const DataTable = ({
                         )}
                     </button>
                 </div>
+                )}
             </div>
 
             {activeSearchTab === 'keyword' && (
@@ -2302,6 +2630,13 @@ const DataTable = ({
                         flexWrap: 'wrap'
                     }}>
 
+                        {keywordInputFocused && !inputValue && searchTags.length === 0 && (
+                            <SearchHistoryDropdown
+                                items={searchHistory}
+                                onSelect={applySearchHistoryItem}
+                            />
+                        )}
+
                         {searchTags.map((tag, index) => (
                             <span key={index} style={{
                                 background: `hsl(${(index * 137) % 360}, 70%, 50%)`,
@@ -2347,7 +2682,11 @@ const DataTable = ({
                                     handleInputChange(e.currentTarget.value);
                                 }}
                                 onKeyDown={handleKeyDown}
-                                onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
+                                onFocus={() => {
+                                    setKeywordInputFocused(true);
+                                    if (suggestions.length > 0) setShowSuggestions(true);
+                                }}
+                                onBlur={() => setKeywordInputFocused(false)}
                                 style={{
                                     flex: 1,
                                     minWidth: '150px',
@@ -2449,6 +2788,9 @@ const DataTable = ({
                             onAddTerm={handleAddAiTerm}
                             onRemoveTerm={handleRemoveAiTerm}
                             onRunSearch={handleRunAiSearch}
+                            history={searchHistory}
+                            onSelectHistory={applySearchHistoryItem}
+                            inputRef={aiTopicInputRef}
                         />
                     )}
 
