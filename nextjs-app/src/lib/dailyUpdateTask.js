@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getPool } from './localDb';
 import { listAdminChannels, listQueuedAdminChannels, promoteQueuedAdminChannel } from './adminDb';
 import { syncChannelVideos } from './youtubeChannelSync';
+import { queueNotificationSafe } from './notifications';
 
 const MAX_LOGS = 1200;
 const DEFAULT_ANALYSIS_LIMIT = 10000;
@@ -597,6 +598,24 @@ async function promoteQueuedChannels() {
     return promotedIds;
 }
 
+/** Queues (for admin approval) one notification listing the channels promoted this run. */
+async function queueChannelAddedNotification(promotedIds) {
+    if (!promotedIds?.size) return;
+    const names = (await listAdminChannels())
+        .filter((channel) => promotedIds.has(String(channel.id)))
+        .map((channel) => channel.channel_name || channel.channel_url)
+        .filter(Boolean);
+    if (!names.length) return;
+    await queueNotificationSafe({
+        type: 'channel_added',
+        title: names.length === 1 ? `Kênh mới: ${names[0]}` : `${names.length} kênh mới được thêm`,
+        body: names.length === 1 ? 'Video của kênh đã có trong hệ thống.' : names.join(', '),
+        audience: 'all',
+        meta: { channels: names },
+    });
+    addLog('info', `Đã đưa thông báo kênh mới vào hàng chờ duyệt.`);
+}
+
 async function runChannelSyncQueue(channels) {
     const concurrency = Math.max(Number(process.env.DAILY_CHANNEL_SYNC_CONCURRENCY || DEFAULT_CHANNEL_SYNC_CONCURRENCY), 1);
     let nextIndex = 0;
@@ -685,6 +704,7 @@ async function runDailyUpdate({ mode = 'all' } = {}) {
             addLog('info', `Tìm thấy ${channels.length} kênh có URL trong database.`);
 
             await runChannelSyncQueue(channels);
+            await queueChannelAddedNotification(promotedIds);
         }
 
         globalState.phase = 'analysis';

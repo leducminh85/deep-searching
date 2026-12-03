@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
     Activity,
+    Bell,
     DatabaseBackup,
     Inbox,
     Loader2,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
     { href: '/admin/performance', label: 'Hiệu suất', description: 'Lưu lượng & tìm kiếm', icon: Activity },
     { href: '/admin/channels', label: 'Kênh & Video', description: 'Nguồn dữ liệu', icon: Youtube },
     { href: '/admin/requests', label: 'Yêu cầu kênh', description: 'User thêm & report', icon: Inbox },
+    { href: '/admin/notifications', label: 'Thông báo', description: 'Duyệt trước khi gửi', icon: Bell, badge: 'notifications' },
     { href: '/admin/accounts', label: 'Tài khoản', description: 'Quản trị viên', icon: Users },
     { href: '/admin/backups', label: 'Sao lưu', description: 'Phục hồi dữ liệu', icon: DatabaseBackup },
 ];
@@ -50,6 +52,28 @@ export default function AdminLayoutClient({ children }) {
     const [password, setPassword] = useState('');
     const [authError, setAuthError] = useState('');
     const [loggingIn, setLoggingIn] = useState(false);
+    const [pendingNotifications, setPendingNotifications] = useState(0);
+
+    useEffect(() => {
+        if (!authenticated) return undefined;
+        let cancelled = false;
+        const loadCount = async () => {
+            try {
+                const response = await fetch('/api/admin/notifications?status=pending', { cache: 'no-store' });
+                const payload = await response.json();
+                if (!cancelled && response.ok) setPendingNotifications(payload.counts?.pending || 0);
+            } catch {
+                // The badge is informational only.
+            }
+        };
+        const first = window.setTimeout(loadCount, 0);
+        window.addEventListener('admin-notifications-changed', loadCount);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(first);
+            window.removeEventListener('admin-notifications-changed', loadCount);
+        };
+    }, [authenticated, pathname]);
 
     const activeNav = useMemo(() => {
         return NAV_ITEMS.find((item) => (
@@ -179,7 +203,7 @@ export default function AdminLayoutClient({ children }) {
                     </Link>
                     <div className="admin-sidebar-section">Điều hướng</div>
                     <nav className="admin-sidebar-nav" aria-label="Điều hướng quản trị">
-                        {NAV_ITEMS.map(({ href, label, description, icon: Icon }) => {
+                        {NAV_ITEMS.map(({ href, label, description, icon: Icon, badge }) => {
                             const active = pathname === '/admin'
                                 ? href === '/admin/channels'
                                 : pathname?.startsWith(href);
@@ -190,6 +214,9 @@ export default function AdminLayoutClient({ children }) {
                                         <strong>{label}</strong>
                                         <small>{description}</small>
                                     </span>
+                                    {badge === 'notifications' && pendingNotifications > 0 && (
+                                        <b className="admin-nav-badge">{pendingNotifications > 99 ? '99+' : pendingNotifications}</b>
+                                    )}
                                 </Link>
                             );
                         })}
