@@ -6670,6 +6670,110 @@ th {
   font-size: 0.8rem;
 }
 
+/* ---- Header: collapsible settings + notifications ---- */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.header-icon-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--glass-bg);
+  color: var(--text-color);
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.header-icon-btn:hover {
+  background: var(--search-control-hover-bg);
+}
+
+.header-icon-btn.active {
+  border-color: var(--primary-color);
+  color: var(--primary-hover);
+}
+
+.header-settings {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* The expanded items are plain icons: no frame, no border, so the row stays light. */
+.header-settings-items {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-width 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.header-settings.open .header-settings-items {
+  max-width: 400px;
+  pointer-events: auto;
+}
+
+.header-settings-items .header-icon-btn {
+  width: 50px;
+  height: 44px;
+  border-radius: 12px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  transform: translateX(14px) scale(0.9);
+  transition: opacity 0.2s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, color 0.2s ease;
+  transition-delay: 0s;
+}
+
+.header-settings.open .header-settings-items .header-icon-btn {
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(var(--item-index, 0) * 35ms);
+}
+
+.header-settings-items .header-icon-btn:hover {
+  background: var(--search-control-hover-bg);
+  color: var(--text-color);
+}
+
+.header-settings-items .header-icon-btn.on {
+  color: var(--primary-hover);
+  background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.header-settings-items .header-icon-btn.on-green {
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.header-settings-items .header-icon-btn.on-amber {
+  color: #f59e0b;
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.header-settings-items .header-icon-btn.danger {
+  color: var(--accent-color);
+}
+
+.header-settings-trigger svg {
+  transition: transform 0.3s ease;
+}
+
+.header-settings.open .header-settings-trigger svg {
+  transform: rotate(90deg);
+}
+
 .notif-wrap {
   position: relative;
 }

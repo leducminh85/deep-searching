@@ -2,7 +2,8 @@
 
 import React, { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, X, Play, Maximize2 } from 'lucide-react';
+import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, X, Play, Maximize2, SlidersHorizontal } from 'lucide-react';
+import NotificationBell from '../components/NotificationBell';
 import dynamic from 'next/dynamic';
 import DataTable from '../components/DataTable';
 import ProfileManager from '../components/ProfileManager';
@@ -57,6 +58,16 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
   const [activeProfile, setActiveProfile] = useState(initialProfile);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const [runTour, setRunTour] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsCloseTimerRef = useRef(null);
+  const openSettings = () => {
+    if (settingsCloseTimerRef.current) clearTimeout(settingsCloseTimerRef.current);
+    setSettingsOpen(true);
+  };
+  const scheduleCloseSettings = () => {
+    if (settingsCloseTimerRef.current) clearTimeout(settingsCloseTimerRef.current);
+    settingsCloseTimerRef.current = setTimeout(() => setSettingsOpen(false), 250);
+  };
   const [showTutorialModal, setShowTutorialModal] = useState(false);
   const [shouldRunTourAfterTutorial, setShouldRunTourAfterTutorial] = useState(false);
   const [isTutorialVideoPlaying, setIsTutorialVideoPlaying] = useState(false);
@@ -330,49 +341,66 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
           <h1>Deep Video Search</h1>
         </Link>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <button
-            className="theme-toggle tour-highlight"
-            onClick={() => setHighlightEnabled(!highlightEnabled)}
-            title={highlightEnabled ? "Tắt Highlight" : "Bật Highlight"}
-            style={{
-              color: highlightEnabled ? 'var(--primary-color)' : 'inherit',
-              borderColor: highlightEnabled ? 'var(--primary-color)' : 'var(--glass-border)'
+        <div className="header-actions">
+          <div
+            className={`header-settings ${settingsOpen || runTour ? 'open' : ''}`}
+            onMouseEnter={openSettings}
+            onMouseLeave={scheduleCloseSettings}
+            onFocus={openSettings}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) scheduleCloseSettings();
             }}
           >
-            <Highlighter size={20} />
-          </button>
-          <button
-            className="theme-toggle tour-translate"
-            onClick={() => setTranslateEnabled(!translateEnabled)}
-            title={translateEnabled ? "Tắt Dịch Phân Tích" : "Bật Dịch Phân Tích (Hover 2s)"}
-            style={{
-              color: translateEnabled ? '#10b981' : 'inherit',
-              borderColor: translateEnabled ? '#10b981' : 'var(--glass-border)'
-            }}
-          >
-            <Languages size={20} />
-          </button>
-          <button
-            className="theme-toggle tour-caption"
-            onClick={toggleCaptionSearch}
-            title={captionSearchEnabled ? "Tắt tìm trong Phụ đề" : "Bật tìm trong Phụ đề"}
-            style={{
-              color: captionSearchEnabled ? '#f59e0b' : 'inherit',
-              borderColor: captionSearchEnabled ? '#f59e0b' : 'var(--glass-border)'
-            }}
-          >
-            <Captions size={20} />
-          </button>
-          <button className="theme-toggle tour-theme" onClick={toggleTheme} title="Đổi giao diện">
-            {theme === 'light' ? <Moon size={20} /> : <Sun size={20} />}
-          </button>
-          <button className="theme-toggle" onClick={startTour} title="Xem hướng dẫn">
-            <CircleHelp size={20} />
-          </button>
-          <button className="theme-toggle" onClick={handleLogout} title="Đăng xuất" style={{ color: 'var(--accent-color)', borderColor: 'rgba(244, 63, 94, 0.2)' }}>
-            <LogOut size={20} />
-          </button>
+            <div className="header-settings-items" aria-hidden={!(settingsOpen || runTour)}>
+              <button
+                type="button"
+                className={`header-icon-btn tour-highlight ${highlightEnabled ? 'on' : ''}`}
+                style={{ '--item-index': 5 }}
+                onClick={() => setHighlightEnabled(!highlightEnabled)}
+                title={highlightEnabled ? "Tắt Highlight" : "Bật Highlight"}
+              >
+                <Highlighter size={22} />
+              </button>
+              <button
+                type="button"
+                className={`header-icon-btn tour-translate ${translateEnabled ? 'on on-green' : ''}`}
+                style={{ '--item-index': 4 }}
+                onClick={() => setTranslateEnabled(!translateEnabled)}
+                title={translateEnabled ? "Tắt Dịch Phân Tích" : "Bật Dịch Phân Tích (Hover 2s)"}
+              >
+                <Languages size={22} />
+              </button>
+              <button
+                type="button"
+                className={`header-icon-btn tour-caption ${captionSearchEnabled ? 'on on-amber' : ''}`}
+                style={{ '--item-index': 3 }}
+                onClick={toggleCaptionSearch}
+                title={captionSearchEnabled ? "Tắt tìm trong Phụ đề" : "Bật tìm trong Phụ đề"}
+              >
+                <Captions size={22} />
+              </button>
+              <button type="button" className="header-icon-btn tour-theme" style={{ '--item-index': 2 }} onClick={toggleTheme} title="Đổi giao diện">
+                {theme === 'light' ? <Moon size={22} /> : <Sun size={19} />}
+              </button>
+              <button type="button" className="header-icon-btn" style={{ '--item-index': 1 }} onClick={startTour} title="Xem hướng dẫn">
+                <CircleHelp size={22} />
+              </button>
+              <button type="button" className="header-icon-btn danger" style={{ '--item-index': 0 }} onClick={handleLogout} title="Đăng xuất">
+                <LogOut size={22} />
+              </button>
+            </div>
+            <button
+              type="button"
+              className={`header-icon-btn header-settings-trigger ${settingsOpen || runTour ? 'active' : ''}`}
+              onClick={() => setSettingsOpen((value) => !value)}
+              title="Cài đặt"
+              aria-label="Cài đặt"
+              aria-expanded={settingsOpen || runTour}
+            >
+              <SlidersHorizontal size={22} />
+            </button>
+          </div>
+          <NotificationBell />
         </div>
       </header>
 
