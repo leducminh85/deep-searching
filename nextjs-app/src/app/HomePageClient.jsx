@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import Link from 'next/link';
 import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, X, Play, Maximize2, SlidersHorizontal } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
@@ -17,11 +17,14 @@ const ADVANCED_TUTORIAL_VIDEO_SRC = '/toturial.mp4';
 const WHATS_NEW_STORAGE_KEY = 'hasSeenWhatsNew:2026-12';
 
 // Steps with a `demo` key open that UI with sample data (see lib/tourDemoData.js) while shown.
+// `unionOf` spotlights several elements at once (e.g. the search bar and its history list):
+// an invisible box (.tour-union-target) is laid over all of them and used as the target.
 // They must be seen through: no skip, close button, overlay click or Escape.
 const NO_SKIP = { showSkipButton: false, hideCloseButton: true, disableOverlayClose: true, disableCloseOnEsc: true };
 const WHATS_NEW_STEPS = [
   {
-    target: '.search-history-dropdown',
+    target: '.tour-union-target',
+    unionOf: ['.search-wrapper', '.ai-topic-input-wrap', '.search-history-dropdown'],
     placement: 'bottom',
     demo: 'history',
     ...NO_SKIP,
@@ -37,7 +40,8 @@ const WHATS_NEW_STEPS = [
     content: 'Lưu bộ lọc hay dùng, chọn lại 1 chạm.',
   },
   {
-    target: '.notif-panel',
+    target: '.tour-union-target',
+    unionOf: ['.notif-wrap', '.notif-panel'],
     placement: 'left',
     demo: 'notifications',
     ...NO_SKIP,
@@ -101,6 +105,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
   // Which feature the tour is demoing with sample data: 'history' | 'presets' | 'notifications'.
   const [tourDemo, setTourDemo] = useState(null);
   const tourTimerRef = useRef(null);
+  const tourUnionRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsCloseTimerRef = useRef(null);
   const openSettings = () => {
@@ -176,6 +181,28 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
   useEffect(() => {
     document.documentElement.classList.toggle('tour-demo-active', Boolean(tourDemo));
   }, [tourDemo]);
+
+  // Lay the invisible union box over the current step's elements before the browser paints,
+  // so Joyride's spotlight covers all of them (demo panels open without animation).
+  useLayoutEffect(() => {
+    const box = tourUnionRef.current;
+    if (!box) return;
+    const selectors = tourDemo ? buildTourSteps(tourKind)[tourStepIndex]?.unionOf : null;
+    const rects = (selectors || [])
+      .flatMap((selector) => Array.from(document.querySelectorAll(selector)))
+      .map((element) => element.getBoundingClientRect())
+      .filter((rect) => rect.width > 0 && rect.height > 0);
+    if (!rects.length) {
+      Object.assign(box.style, { width: '0px', height: '0px' });
+      return;
+    }
+    const left = Math.min(...rects.map((rect) => rect.left));
+    const top = Math.min(...rects.map((rect) => rect.top));
+    const right = Math.max(...rects.map((rect) => rect.right));
+    const bottom = Math.max(...rects.map((rect) => rect.bottom));
+    Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- buildTourSteps only reads constants
+  }, [tourDemo, tourKind, tourStepIndex, runTour]);
   const settingsShown = settingsOpen || (runTour && tourKind === 'full' && !tourDemo);
 
   useEffect(() => {
@@ -387,6 +414,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
         </div>
       )}
 
+      <div ref={tourUnionRef} className="tour-union-target" aria-hidden="true" />
       <Joyride
         key={tourKind}
         steps={tourSteps}
