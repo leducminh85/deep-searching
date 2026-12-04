@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, X, Play, Maximize2, SlidersHorizontal } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
+import { getDemoNotifications } from '../lib/tourDemoData';
 import dynamic from 'next/dynamic';
 import DataTable from '../components/DataTable';
 import ProfileManager from '../components/ProfileManager';
@@ -12,6 +13,42 @@ const Joyride = dynamic(() => import('react-joyride'), { ssr: false });
 const VALID_SEARCH_MODES = new Set(['and', 'or']);
 const SEARCH_MODE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 const ADVANCED_TUTORIAL_VIDEO_SRC = '/toturial.mp4';
+// Bump when a new batch of features gets its own "what's new" tour.
+const WHATS_NEW_STORAGE_KEY = 'hasSeenWhatsNew:2026-12';
+
+// Steps with a `demo` key open that UI with sample data (see lib/tourDemoData.js) while shown.
+// They must be seen through: no skip, close button, overlay click or Escape.
+const NO_SKIP = { showSkipButton: false, hideCloseButton: true, disableOverlayClose: true, disableCloseOnEsc: true };
+const WHATS_NEW_STEPS = [
+  {
+    target: '.search-history-dropdown',
+    placement: 'bottom',
+    demo: 'history',
+    ...NO_SKIP,
+    title: 'Mới: Lịch sử tìm kiếm',
+    content: '5 lần tìm gần nhất. Chọn để tìm lại.',
+  },
+  {
+    target: '.filter-preset-group',
+    placement: 'left',
+    demo: 'presets',
+    ...NO_SKIP,
+    title: 'Mới: Bộ lọc đã lưu',
+    content: 'Lưu bộ lọc hay dùng, chọn lại 1 chạm.',
+  },
+  {
+    target: '.notif-panel',
+    placement: 'left',
+    demo: 'notifications',
+    ...NO_SKIP,
+    title: 'Mới: Thông báo',
+    content: 'Kênh mới, yêu cầu được duyệt, tin từ admin.',
+  },
+];
+
+// Lets the first demo panel mount before Joyride measures it. Open animations are
+// disabled during demos (.tour-demo-active), so later steps switch in the same render.
+const DEMO_SETTLE_MS = 60;
 
 function getCookieValue(name) {
   if (typeof document === 'undefined') return null;
@@ -58,6 +95,12 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
   const [activeProfile, setActiveProfile] = useState(initialProfile);
   const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const [runTour, setRunTour] = useState(false);
+  // 'full' = every step (from the ? button or for new users); 'whatsNew' = only the new features.
+  const [tourKind, setTourKind] = useState('full');
+  const [tourStepIndex, setTourStepIndex] = useState(0);
+  // Which feature the tour is demoing with sample data: 'history' | 'presets' | 'notifications'.
+  const [tourDemo, setTourDemo] = useState(null);
+  const tourTimerRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsCloseTimerRef = useRef(null);
   const openSettings = () => {
@@ -73,7 +116,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
   const [isTutorialVideoPlaying, setIsTutorialVideoPlaying] = useState(false);
   const tutorialStorageKey = `hasSeenAdvancedTutorial:${currentUserKey || 'anonymous'}`;
 
-  const tourSteps = [
+  const baseTourSteps = [
     {
       target: '.tour-search-mode',
       title: 'Bước 1/9: Chế độ tìm kiếm',
@@ -121,6 +164,19 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
       content: 'Gửi yêu cầu thêm kênh YouTube mới vào hệ thống để mở rộng nguồn tìm kiếm.',
     },
   ];
+  const buildTourSteps = (kind) => (kind === 'whatsNew' ? WHATS_NEW_STEPS : [...baseTourSteps, ...WHATS_NEW_STEPS])
+    .map((step, index, list) => ({
+      ...step,
+      disableBeacon: true,
+      title: `Bước ${index + 1}/${list.length}: ${step.title.replace(/^Bước \d+\/\d+: /, '')}`,
+    }));
+  const tourSteps = buildTourSteps(tourKind);
+  const [demoNotifications] = useState(() => getDemoNotifications());
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('tour-demo-active', Boolean(tourDemo));
+  }, [tourDemo]);
+  const settingsShown = settingsOpen || (runTour && tourKind === 'full' && !tourDemo);
 
   useEffect(() => {
     const savedTheme = readClientSetting('theme', 'dark');
@@ -150,8 +206,11 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
     }
 
     if (!hasSeenTour) {
-      window.setTimeout(() => setRunTour(true), 1000); // Wait for components to load
+      window.setTimeout(() => startGuidedTour('full'), 1000); // Wait for components to load
+    } else if (!readClientSetting(WHATS_NEW_STORAGE_KEY)) {
+      window.setTimeout(() => startGuidedTour('whatsNew'), 1000);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per user; startGuidedTour only sets state
   }, [tutorialStorageKey]);
 
   useEffect(() => {
@@ -189,6 +248,30 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
     setCaptionRefreshKey(prev => prev + 1);
   };
 
+  // Starts the tour at step `index`, mounting its demo UI just before Joyride measures it.
+  function showTourStep(kind, index) {
+    const demo = buildTourSteps(kind)[index]?.demo || null;
+    if (tourTimerRef.current) clearTimeout(tourTimerRef.current);
+    setTourDemo(demo);
+    setTourStepIndex(index);
+    tourTimerRef.current = window.setTimeout(() => setRunTour(true), DEMO_SETTLE_MS);
+  }
+
+  function endGuidedTour(kind) {
+    if (tourTimerRef.current) clearTimeout(tourTimerRef.current);
+    setRunTour(false);
+    setTourDemo(null);
+    setTourStepIndex(0);
+    if (kind === 'full') writeClientSetting('hasSeenTour', 'true');
+    // Both tours end with the new-feature steps, so either one counts as seen.
+    writeClientSetting(WHATS_NEW_STORAGE_KEY, 'true');
+  }
+
+  function startGuidedTour(kind) {
+    setTourKind(kind);
+    showTourStep(kind, 0);
+  }
+
   const startTour = () => {
     setRunTour(false);
     setShouldRunTourAfterTutorial(true);
@@ -204,7 +287,9 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
 
     if (shouldRunTourAfterTutorial) {
       setShouldRunTourAfterTutorial(false);
-      window.setTimeout(() => setRunTour(true), 450);
+      window.setTimeout(() => startGuidedTour('full'), 450);
+    } else if (!readClientSetting(WHATS_NEW_STORAGE_KEY)) {
+      window.setTimeout(() => startGuidedTour('whatsNew'), 450);
     }
   };
 
@@ -247,13 +332,21 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
     }
   };
 
-  const handleJoyrideCallback = (data) => {
-    const { status } = data;
-    const finishedStatuses = ['finished', 'skipped'];
-    if (finishedStatuses.includes(status)) {
-      setRunTour(false);
-      writeClientSetting('hasSeenTour', 'true');
+  // Controlled tour: we move between steps ourselves so each step's demo UI opens first.
+  const handleJoyrideCallback = ({ action, index, status, type }) => {
+    if (status === 'finished' || status === 'skipped' || action === 'close') {
+      endGuidedTour(tourKind);
+      return;
     }
+    if (type !== 'step:after' && type !== 'error:target_not_found') return;
+    const next = index + (action === 'prev' ? -1 : 1);
+    if (next < 0 || next >= tourSteps.length) {
+      endGuidedTour(tourKind);
+      return;
+    }
+    // Same render: the next demo UI mounts and Joyride moves to it without restarting.
+    setTourDemo(tourSteps[next].demo || null);
+    setTourStepIndex(next);
   };
 
   return (
@@ -295,7 +388,9 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
       )}
 
       <Joyride
+        key={tourKind}
         steps={tourSteps}
+        stepIndex={tourStepIndex}
         run={runTour}
         continuous={true}
         showSkipButton={true}
@@ -332,6 +427,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
           close: 'Đóng',
           last: 'Hoàn thành',
           next: 'Tiếp theo',
+          nextLabelWithProgress: 'Tiếp theo ({step}/{steps})',
           skip: 'Bỏ qua',
         }}
       />
@@ -343,7 +439,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
 
         <div className="header-actions">
           <div
-            className={`header-settings ${settingsOpen || runTour ? 'open' : ''}`}
+            className={`header-settings ${settingsShown ? 'open' : ''}`}
             onMouseEnter={openSettings}
             onMouseLeave={scheduleCloseSettings}
             onFocus={openSettings}
@@ -351,7 +447,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
               if (!event.currentTarget.contains(event.relatedTarget)) scheduleCloseSettings();
             }}
           >
-            <div className="header-settings-items" aria-hidden={!(settingsOpen || runTour)}>
+            <div className="header-settings-items" aria-hidden={!settingsShown}>
               <button
                 type="button"
                 className={`header-icon-btn tour-highlight ${highlightEnabled ? 'on' : ''}`}
@@ -391,21 +487,22 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
             </div>
             <button
               type="button"
-              className={`header-icon-btn header-settings-trigger ${settingsOpen || runTour ? 'active' : ''}`}
+              className={`header-icon-btn header-settings-trigger ${settingsShown ? 'active' : ''}`}
               onClick={() => setSettingsOpen((value) => !value)}
               title="Cài đặt"
               aria-label="Cài đặt"
-              aria-expanded={settingsOpen || runTour}
+              aria-expanded={settingsShown}
             >
               <SlidersHorizontal size={22} />
             </button>
           </div>
-          <NotificationBell />
+          <NotificationBell demoItems={tourDemo === 'notifications' ? demoNotifications : null} />
         </div>
       </header>
 
       <main>
         <DataTable
+          tourDemo={tourDemo}
           highlightEnabled={highlightEnabled}
           searchMode={searchMode}
           onToggleSearchMode={toggleSearchMode}

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2 } from 'lucide-react';
 import SearchCat from './SearchCat';
 import SearchHistoryDropdown from './SearchHistoryDropdown';
+import { DEMO_FILTER_PRESETS, DEMO_SEARCH_HISTORY } from '../lib/tourDemoData';
 
 
 const removeAccents = (str) => {
@@ -278,6 +279,7 @@ const AiTopicSearchPanelCompact = ({
     history = [],
     onSelectHistory,
     inputRef,
+    demoHistory = null,
 }) => {
     const hasEditablePlan = Boolean(editablePlan?.groups?.length) && !loading;
     const [topicFocused, setTopicFocused] = useState(false);
@@ -305,10 +307,10 @@ const AiTopicSearchPanelCompact = ({
                     placeholder="Nhập chủ đề. Ví dụ: Karen gets arrested in airport"
                     aria-label="Chủ đề tìm kiếm AI"
                 />
-                {showHistory && (
+                {(demoHistory || showHistory) && (
                     <SearchHistoryDropdown
-                        items={history}
-                        onSelect={onSelectHistory}
+                        items={demoHistory || history}
+                        onSelect={demoHistory ? () => {} : onSelectHistory}
                     />
                 )}
                 </div>
@@ -755,7 +757,9 @@ const DataTable = ({
     profileControl,
     usageRefreshKey,
     captionRefreshKey,
-    initialData
+    initialData,
+    // Set by the guided tour: 'history' | 'presets' opens that UI with sample data.
+    tourDemo = null,
 }) => {
 
     const [data, setData] = useState(initialData?.data || []);
@@ -2281,15 +2285,21 @@ const DataTable = ({
         ...(AI_SEARCH_ENABLED ? [['ai', 'AI', 'Tim kiem bang AI']] : []),
     ];
 
+    const filterShown = isFilterOpen || tourDemo === 'presets';
+    const shownPresets = tourDemo === 'presets' ? DEMO_FILTER_PRESETS : filterPresets;
+    const isPresetActive = (preset) => (tourDemo === 'presets'
+        ? preset.id === DEMO_FILTER_PRESETS[0].id
+        : activePresetId === preset.id && presetMatchesDraft(preset));
+
     return (
         <>
             <div
-                className={`sidebar-overlay ${isFilterOpen ? 'visible' : ''}`}
+                className={`sidebar-overlay ${filterShown ? 'visible' : ''}`}
                 onClick={toggleFilter}
             />
 
             <div
-                className={`filter-sidebar ${isFilterOpen ? 'open' : ''}`}
+                className={`filter-sidebar ${filterShown ? 'open' : ''}`}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="advanced-filter-title"
@@ -2302,14 +2312,14 @@ const DataTable = ({
                 </div>
 
                 <div className="sidebar-content">
-                    {filterPresets.length > 0 && (
+                    {shownPresets.length > 0 && (
                         <div className="filter-group filter-preset-group">
                             <h3>Bộ lọc đã lưu</h3>
                             <div className="filter-preset-list">
-                                {filterPresets.map((preset) => (
+                                {shownPresets.map((preset) => (
                                     <div
                                         key={preset.id}
-                                        className={`filter-preset-item ${activePresetId === preset.id && presetMatchesDraft(preset) ? 'active' : ''}`}
+                                        className={`filter-preset-item ${isPresetActive(preset) ? 'active' : ''}`}
                                     >
                                         {renamingPreset?.id === preset.id ? (
                                             <input
@@ -2637,7 +2647,9 @@ const DataTable = ({
                         flexWrap: 'nowrap'
                     }}>
 
-                        {keywordInputFocused && !inputValue && searchTags.length === 0 && (
+                        {tourDemo === 'history' ? (
+                            <SearchHistoryDropdown items={DEMO_SEARCH_HISTORY} onSelect={() => {}} />
+                        ) : keywordInputFocused && !inputValue && searchTags.length === 0 && (
                             <SearchHistoryDropdown
                                 items={searchHistory}
                                 onSelect={applySearchHistoryItem}
@@ -2803,12 +2815,13 @@ const DataTable = ({
                             history={searchHistory}
                             onSelectHistory={applySearchHistoryItem}
                             inputRef={aiTopicInputRef}
+                            demoHistory={tourDemo === 'history' ? DEMO_SEARCH_HISTORY : null}
                         />
                     )}
 
                     <button
                         onClick={toggleFilter}
-                        className={`theme-toggle tour-filter ${isFilterOpen ? 'active' : ''}`}
+                        className={`theme-toggle tour-filter ${filterShown ? 'active' : ''}`}
                         title="Bộ lọc nâng cao"
                     >
                         <Filter size={20} />

@@ -7082,3 +7082,12 @@ th {
   background: color-mix(in srgb, var(--primary-color) 55%, transparent);
   border-radius: 999px;
 }
+
+/* ---- Guided tour demos: open instantly so the spotlight lands on the final position ---- */
+.tour-demo-active .filter-sidebar,
+.tour-demo-active .sidebar-overlay,
+.tour-demo-active .search-history-dropdown,
+.tour-demo-active .notif-panel {
+  animation: none !important;
+  transition: none !important;
+}

@@ -25,7 +25,8 @@ function formatWhen(value) {
     return date.toLocaleDateString('vi-VN');
 }
 
-export default function NotificationBell() {
+/** demoItems: sample notifications the guided tour shows in an open panel; real data is untouched. */
+export default function NotificationBell({ demoItems = null }) {
     const [items, setItems] = useState([]);
     const [unread, setUnread] = useState(0);
     const [open, setOpen] = useState(false);
@@ -94,42 +95,48 @@ export default function NotificationBell() {
         };
     }, [open]);
 
+    const demo = Array.isArray(demoItems);
+    const shownItems = demo ? demoItems : items;
+    const shownUnread = demo ? demoItems.filter((item) => !item.read).length : unread;
+    const panelOpen = demo || open;
+
     return (
         <div className="notif-wrap" ref={wrapRef}>
             <button
                 type="button"
-                className={`header-icon-btn ${open ? 'active' : ''}`}
+                className={`header-icon-btn ${panelOpen ? 'active' : ''}`}
                 onClick={() => {
+                    if (demo) return;
                     setOpen((value) => !value);
                     if (!open) load();
                 }}
                 title="Thông báo"
-                aria-label={unread ? `Thông báo (${unread} chưa đọc)` : 'Thông báo'}
-                aria-expanded={open}
+                aria-label={shownUnread ? `Thông báo (${shownUnread} chưa đọc)` : 'Thông báo'}
+                aria-expanded={panelOpen}
             >
                 <Bell size={20} />
-                {unread > 0 && <span className="notif-badge">{unread > 99 ? '99+' : unread}</span>}
+                {shownUnread > 0 && <span className="notif-badge">{shownUnread > 99 ? '99+' : shownUnread}</span>}
             </button>
 
-            {open && (
+            {panelOpen && (
                 <div className="notif-panel" role="dialog" aria-label="Thông báo">
                     <div className="notif-panel-head">
                         <strong>Thông báo</strong>
-                        {unread > 0 && (
-                            <button type="button" onClick={() => markRead([])}>Đánh dấu đã đọc</button>
+                        {shownUnread > 0 && (
+                            <button type="button" onClick={() => { if (!demo) markRead([]); }}>Đánh dấu đã đọc</button>
                         )}
                     </div>
                     <div className="notif-list">
-                        {items.length === 0 ? (
+                        {shownItems.length === 0 ? (
                             <div className="notif-empty">Chưa có thông báo</div>
-                        ) : items.map((item) => {
+                        ) : shownItems.map((item) => {
                             const Icon = TYPE_ICONS[item.type] || Megaphone;
                             return (
                                 <button
                                     type="button"
                                     key={item.id}
                                     className={`notif-item type-${item.type} ${item.read ? '' : 'unread'}`}
-                                    onClick={() => { if (!item.read) markRead([item.id]); }}
+                                    onClick={() => { if (!demo && !item.read) markRead([item.id]); }}
                                 >
                                     <span className="notif-icon"><Icon size={17} /></span>
                                     <span className="notif-text">
