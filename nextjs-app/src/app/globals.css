@@ -7091,3 +7091,13 @@ th {
   animation: none !important;
   transition: none !important;
 }
+
+/* Invisible box the tour spotlights when one step covers several elements. */
+.tour-union-target {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
