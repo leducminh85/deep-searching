@@ -1208,7 +1208,6 @@ const DataTable = ({
             const url = new URL(displayedListUrlRef.current, window.location.origin);
             url.searchParams.set('export', 'json');
             url.searchParams.set('page', '1');
-            url.searchParams.set('size', '1000');
             const response = await fetch(url.toString(), { signal: controller.signal });
             if (!response.ok) {
                 throw new Error(response.status === 401
@@ -2984,8 +2983,8 @@ const DataTable = ({
                             onClick={handleExport}
                             disabled={isExporting || loading || data.length === 0}
                             aria-busy={isExporting}
-                            title="Xuất JSON: title, URL, tóm tắt — tối đa 1.000 video đầu tiên theo bộ lọc và thứ tự hiện tại"
-                            aria-label="Export tối đa 1.000 video ra JSON"
+                            title="Xuất JSON: title, URL, tóm tắt của toàn bộ video theo bộ lọc và thứ tự hiện tại"
+                            aria-label="Export toàn bộ video ra JSON"
                         >
                             {isExporting ? <Loader2 size={21} /> : <Download size={21} />}
                             <span>{isExporting ? 'Đang xuất...' : 'Export JSON'}</span>

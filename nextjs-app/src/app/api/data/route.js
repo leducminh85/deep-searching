@@ -5,6 +5,7 @@ import { recordSiteEvent } from '../../../lib/siteMetrics';
 import { localWallClock, validTimeZone } from '../../../lib/timeZone';
 
 let _cachedData = null;
+const EXPORT_BATCH_SIZE = 1000;
 
 export async function GET(request) {
     const startedAt = Date.now();
@@ -24,7 +25,7 @@ export async function GET(request) {
         
         // GIỚI HẠN SIZE ĐỂ TRÁNH QUÁ TẢI (SIZE TỐI ĐA 100)
         const rawSize = parseInt(searchParams.get('size') || '20', 10);
-        const pageSize = isExport ? 1000 : Math.min(rawSize, 100);
+        const pageSize = isExport ? EXPORT_BATCH_SIZE : Math.min(rawSize, 100);
         
         const sortBy = searchParams.get('sort') || 'date_published';
         const sortOrder = searchParams.get('order') || 'desc';
@@ -53,16 +54,48 @@ export async function GET(request) {
         }
 
         if (isExport) {
-            const videos = data.slice(0, 1000).map(video => ({
+            // Stream every matching video, fetching the same query page by page so a large
+            // export never sits in memory at once. Sort ties are stable across pages.
+            const fetchPage = (n) => getDataInternal(
+                query, n, EXPORT_BATCH_SIZE, sortBy, sortOrder,
+                mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
+                profileId, user.email, hideUsed, advancedQuery
+            );
+            const toRow = (video) => JSON.stringify({
                 title: video.Title || '',
                 url: video.URL || '',
                 summary: video.Summary || '',
-            }));
-            return new NextResponse(JSON.stringify(videos, null, 2), {
+            }, null, 2).replace(/^/gm, '  ');
+            const encoder = new TextEncoder();
+            const stream = new ReadableStream({
+                async start(controller) {
+                    try {
+                        controller.enqueue(encoder.encode('['));
+                        let rows = data;
+                        let written = 0;
+                        for (let n = 1; rows.length > 0; ) {
+                            const chunk = rows.map((video, i) => `${written + i === 0 ? '\n' : ',\n'}${toRow(video)}`).join('');
+                            controller.enqueue(encoder.encode(chunk));
+                            written += rows.length;
+                            if (rows.length < EXPORT_BATCH_SIZE || written >= total) break;
+                            n += 1;
+                            const [next, , nextError] = await fetchPage(n);
+                            if (nextError) throw new Error(nextError);
+                            rows = next || [];
+                        }
+                        controller.enqueue(encoder.encode(written ? '\n]\n' : ']\n'));
+                        controller.close();
+                    } catch (err) {
+                        controller.error(err);
+                    }
+                },
+            });
+            return new NextResponse(stream, {
                 headers: {
                     'Content-Type': 'application/json; charset=utf-8',
                     'Content-Disposition': 'attachment; filename="videos-export.json"',
                     'Cache-Control': 'no-store',
+                    'X-Total-Count': String(total),
                 },
             });
         }
