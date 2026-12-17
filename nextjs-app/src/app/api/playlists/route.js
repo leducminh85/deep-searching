@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '../../../../lib/adminAuth';
-import { addPlaylist, listPlaylists, syncPlaylist } from '../../../../lib/playlistImports';
+import { requirePlaylistAccess } from '../../../lib/playlistAccess';
+import { addPlaylist, listPlaylists, syncPlaylist } from '../../../lib/playlistImports';
 
 export async function GET() {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     try {
         return NextResponse.json({ playlists: await listPlaylists() });
@@ -14,7 +14,7 @@ export async function GET() {
 
 /** Adds one or more playlist links (newline/space separated) and imports each one now. */
 export async function POST(request) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     try {
         const body = await request.json();

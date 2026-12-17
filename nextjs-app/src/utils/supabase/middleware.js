@@ -24,6 +24,8 @@ function isPublicAuthPath(pathname) {
     || pathname.startsWith('/api/auth')
     || pathname.startsWith('/api/admin')
     || pathname.startsWith('/api/metrics')
+    // Handlers check access themselves (signed-in user or admin cookie).
+    || pathname.startsWith('/api/playlists')
 }
 
 function authFailureResponse(request, supabaseResponse, error) {
@@ -105,6 +107,8 @@ export async function updateSession(request) {
     !request.nextUrl.pathname.startsWith('/auth') &&
     !request.nextUrl.pathname.startsWith('/api/auth') &&
     !request.nextUrl.pathname.startsWith('/api/admin') &&
+    // /api/playlists handlers check access themselves (signed-in user or admin cookie).
+    !request.nextUrl.pathname.startsWith('/api/playlists') &&
     !request.nextUrl.pathname.startsWith('/api/metrics')
   ) {
     // If it's an API request, return 401 instead of redirecting to login HTML

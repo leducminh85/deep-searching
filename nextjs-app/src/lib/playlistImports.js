@@ -1,6 +1,6 @@
 /**
  * Admin playlist imports: a YouTube playlist is read through the Data API and its items are
- * stored in admin_playlist_items. The admin playlist tab lists them through queryVideos with
+ * stored in admin_playlist_items. The /playlist page lists them through queryVideos with
  * `playlistIds`, so items already in `videos` show their stored title/summary and the rest
  * show YouTube metadata with an empty caption and summary.
  */

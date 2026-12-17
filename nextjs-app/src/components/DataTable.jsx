@@ -760,10 +760,10 @@ const DataTable = ({
     initialData,
     // Set by the guided tour: 'history' | 'presets' opens that UI with sample data.
     tourDemo = null,
-    // Extra query string for /api/data, e.g. 'playlist=1,2' on the admin playlist tab.
+    // Extra query string for /api/data, e.g. 'playlist=1,2' on the /playlist page.
     // The parent remounts DataTable (key) when it changes.
     listScope = '',
-    // Overrides for the admin playlist tab, which reads through /api/admin/playlists/*.
+    // Overrides for the /playlist page, which reads through /api/playlists/*.
     dataEndpoint = '/api/data',
     channelsEndpoint = '/api/channels',
     suggestionsEndpoint = '/api/suggestions/preload',

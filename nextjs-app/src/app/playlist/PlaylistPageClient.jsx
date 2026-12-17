@@ -1,17 +1,27 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Highlighter, ListPlus, ListVideo, Loader2, Plus, RefreshCcw, Trash2, UserPlus } from 'lucide-react';
-import DataTable from '../../../components/DataTable';
-import ProfileManager from '../../../components/ProfileManager';
-import { Toast } from '../../../components/admin/AdminFeedback';
+import Link from 'next/link';
+import { ArrowLeft, ExternalLink, Highlighter, Moon, Sun, ListPlus, ListVideo, Loader2, Plus, RefreshCcw, Trash2, UserPlus } from 'lucide-react';
+import DataTable from '../../components/DataTable';
+import ProfileManager from '../../components/ProfileManager';
+import { Toast } from '../../components/admin/AdminFeedback';
 
 function formatDate(value) {
     if (!value) return 'Chưa cập nhật';
     return new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-export default function AdminPlaylistsPage() {
+function readTheme() {
+    try {
+        return window.localStorage.getItem('theme') || 'dark';
+    } catch {
+        return 'dark';
+    }
+}
+
+export default function PlaylistPageClient({ initialProfile = null }) {
+    const [theme, setTheme] = useState('dark');
     const [playlists, setPlaylists] = useState([]);
     const [selectedIds, setSelectedIds] = useState(null); // null = every playlist
     const [links, setLinks] = useState('');
@@ -23,7 +33,7 @@ export default function AdminPlaylistsPage() {
     const [toast, setToast] = useState(null);
     const [highlightEnabled, setHighlightEnabled] = useState(true);
     const [searchMode, setSearchMode] = useState('and');
-    const [activeProfile, setActiveProfile] = useState(null);
+    const [activeProfile, setActiveProfile] = useState(initialProfile);
     const [usageRefreshKey, setUsageRefreshKey] = useState(0);
     const [dataVersion, setDataVersion] = useState(0);
 
@@ -33,12 +43,25 @@ export default function AdminPlaylistsPage() {
     };
 
     const loadPlaylists = useCallback(async () => {
-        const res = await fetch('/api/admin/playlists', { cache: 'no-store' });
+        const res = await fetch('/api/playlists', { cache: 'no-store' });
         const payload = await res.json().catch(() => ({}));
         if (res.ok) setPlaylists(payload.playlists || []);
     }, []);
 
     useEffect(() => { loadPlaylists(); }, [loadPlaylists]);
+
+    useEffect(() => {
+        const saved = readTheme();
+        setTheme(saved);
+        document.documentElement.setAttribute('data-theme', saved);
+    }, []);
+
+    const toggleTheme = () => {
+        const next = theme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        document.documentElement.setAttribute('data-theme', next);
+        try { window.localStorage.setItem('theme', next); } catch { /* keep in memory */ }
+    };
 
     const scopeIds = useMemo(() => {
         const all = playlists.map((p) => p.id);
@@ -50,7 +73,7 @@ export default function AdminPlaylistsPage() {
         if (!scopeKey) { setMissing([]); return; }
         setMissingLoading(true);
         try {
-            const res = await fetch(`/api/admin/playlists/missing-channels?playlist=${scopeKey}`, { cache: 'no-store' });
+            const res = await fetch(`/api/playlists/missing-channels?playlist=${scopeKey}`, { cache: 'no-store' });
             const payload = await res.json().catch(() => ({}));
             if (res.ok) setMissing(payload.channels || []);
         } finally {
@@ -66,7 +89,7 @@ export default function AdminPlaylistsPage() {
         if (!links.trim() || importing) return;
         setImporting(true);
         try {
-            const res = await fetch('/api/admin/playlists', {
+            const res = await fetch('/api/playlists', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ url: links }),
@@ -90,7 +113,7 @@ export default function AdminPlaylistsPage() {
     const resync = async (id) => {
         setBusyId(id);
         try {
-            const res = await fetch(`/api/admin/playlists/${id}`, { method: 'POST' });
+            const res = await fetch(`/api/playlists/${id}`, { method: 'POST' });
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(payload.error || 'Không thể cập nhật playlist');
             setPlaylists(payload.playlists || []);
@@ -108,7 +131,7 @@ export default function AdminPlaylistsPage() {
         if (!window.confirm(`Xoá playlist "${playlist.title || playlist.playlist_id}" khỏi danh sách import?`)) return;
         setBusyId(playlist.id);
         try {
-            const res = await fetch(`/api/admin/playlists/${playlist.id}`, { method: 'DELETE' });
+            const res = await fetch(`/api/playlists/${playlist.id}`, { method: 'DELETE' });
             const payload = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(payload.error || 'Không thể xoá playlist');
             setPlaylists(payload.playlists || []);
@@ -131,7 +154,7 @@ export default function AdminPlaylistsPage() {
     const queueChannel = async (channel) => {
         setQueueBusy(channel.channel_youtube_id);
         try {
-            const res = await fetch('/api/admin/channels', {
+            const res = await fetch('/api/playlists/queue-channel', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ channel_url: channel.channel_url, channel_name: channel.channel_name }),
@@ -150,7 +173,16 @@ export default function AdminPlaylistsPage() {
     };
 
     return (
-        <div className="admin-management-page admin-playlist-page">
+        <div className="admin-management-page admin-playlist-page playlist-standalone">
+            <header className="playlist-standalone-header">
+                <Link href="/" className="admin-icon-btn" title="Về trang chủ" aria-label="Về trang chủ">
+                    <ArrowLeft size={16} />
+                </Link>
+                <h1>Playlist</h1>
+                <button className="theme-toggle" type="button" onClick={toggleTheme} title="Đổi giao diện" aria-label="Đổi giao diện">
+                    {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                </button>
+            </header>
             <section className="admin-panel admin-playlist-panel">
                 <form className="admin-playlist-import" onSubmit={importLinks}>
                     <textarea
@@ -245,10 +277,10 @@ export default function AdminPlaylistsPage() {
                     <DataTable
                         key={scopeKey}
                         listScope={`playlist=${scopeKey}`}
-                        dataEndpoint="/api/admin/playlists/videos"
-                        suggestionsEndpoint="/api/admin/playlists/suggestions"
-                        suggestionsSearchEndpoint="/api/admin/playlists/suggestions"
-                        channelsEndpoint={`/api/admin/playlists/channels?playlist=${scopeKey}`}
+                        dataEndpoint="/api/playlists/videos"
+                        suggestionsEndpoint="/api/playlists/suggestions"
+                        suggestionsSearchEndpoint="/api/playlists/suggestions"
+                        channelsEndpoint={`/api/playlists/channels?playlist=${scopeKey}`}
                         highlightEnabled={highlightEnabled}
                         searchMode={searchMode}
                         onToggleSearchMode={() => setSearchMode((prev) => (prev === 'or' ? 'and' : 'or'))}

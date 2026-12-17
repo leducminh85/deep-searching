@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '../../../../../lib/adminAuth';
-import { deletePlaylist, listPlaylists, syncPlaylist } from '../../../../../lib/playlistImports';
+import { requirePlaylistAccess } from '../../../../lib/playlistAccess';
+import { deletePlaylist, listPlaylists, syncPlaylist } from '../../../../lib/playlistImports';
 
 /** Re-imports the playlist from YouTube now. */
 export async function POST(_request, { params }) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     const { id } = await params;
     try {
@@ -16,7 +16,7 @@ export async function POST(_request, { params }) {
 }
 
 export async function DELETE(_request, { params }) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     const { id } = await params;
     try {

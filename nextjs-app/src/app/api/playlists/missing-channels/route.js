@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '../../../../../lib/adminAuth';
-import { listMissingChannels, parsePlaylistScope } from '../../../../../lib/playlistImports';
+import { requirePlaylistAccess } from '../../../../lib/playlistAccess';
+import { listMissingChannels, parsePlaylistScope } from '../../../../lib/playlistImports';
 
 export async function GET(request) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     try {
         const ids = parsePlaylistScope(new URL(request.url).searchParams.get('playlist'));

@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '../../../../../lib/adminAuth';
-import { getSuggestions, preloadSuggestionIndex } from '../../../../../lib/localDb';
+import { requirePlaylistAccess } from '../../../../lib/playlistAccess';
+import { getSuggestions, preloadSuggestionIndex } from '../../../../lib/localDb';
 
 /**
- * Keyword suggestions for the admin playlist tab: ?q= returns live suggestions like
+ * Keyword suggestions for the /playlist page: ?q= returns live suggestions like
  * /api/suggestions, no q returns the preload index like /api/suggestions/preload.
  */
 export async function GET(request) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     const query = (new URL(request.url).searchParams.get('q') || '').trim();
     try {
