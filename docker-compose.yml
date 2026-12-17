@@ -67,17 +67,6 @@ services:
       - ./nextjs-app/data:/app/data
       - ${GOOGLE_CREDENTIALS_HOST_PATH:?Set GOOGLE_CREDENTIALS_HOST_PATH in .env}:/run/secrets/google-credentials.json:ro
 
-  # Cloudflare Tunnel - Expose local app to the internet
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    container_name: deep-searching-tunnel
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
-    depends_on:
-      - nextjs
-
   daily-update-cron:
     build:
       context: ./docker/daily-update-cron
