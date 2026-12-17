@@ -3,22 +3,40 @@ import { createClient } from '../../../utils/supabase/server';
 import { queryVideos } from '../../../lib/localDb';
 import { recordSiteEvent } from '../../../lib/siteMetrics';
 import { localWallClock, validTimeZone } from '../../../lib/timeZone';
+import { isAdminRequest } from '../../../lib/adminAuth';
+import { ensurePlaylistSchema, parsePlaylistScope, playlistVideosSource } from '../../../lib/playlistImports';
 
 let _cachedData = null;
 const EXPORT_BATCH_SIZE = 1000;
+const isExportable = (video) => String(video?.['Channel Status'] || '').toLowerCase() !== 'copyright';
 
 export async function GET(request) {
     const startedAt = Date.now();
     try {
         // Auth vẫn dùng Supabase
-        const supabase = await createClient();
-        const { data: { user }, error: authError } = await supabase.auth.getUser();
-        
-        if (authError || !user) {
+        const { searchParams } = new URL(request.url);
+        // Admin playlist tab: the list is limited to the chosen imported playlists.
+        const playlistParam = searchParams.get('playlist');
+        const isPlaylistScope = playlistParam !== null;
+        if (isPlaylistScope && !(await isAdminRequest())) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const { searchParams } = new URL(request.url);
+        const supabase = await createClient();
+        const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+        // The admin cookie alone is enough for the playlist tab; profiles then stay unavailable.
+        const user = authUser || (isPlaylistScope ? { email: null } : null);
+
+        if ((authError && !isPlaylistScope) || !user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        let videosSource = 'videos';
+        if (isPlaylistScope) {
+            await ensurePlaylistSchema();
+            videosSource = playlistVideosSource(parsePlaylistScope(playlistParam));
+        }
+
         const query = searchParams.get('q') || null;
         const isExport = searchParams.get('export') === 'json';
         const page = isExport ? 1 : parseInt(searchParams.get('page') || '1', 10);
@@ -46,7 +64,7 @@ export async function GET(request) {
         const [data, total, errorInfo, searchMeta] = await getDataInternal(
             query, page, pageSize, sortBy, sortOrder, 
             mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-            profileId, user.email, hideUsed, advancedQuery
+            profileId, user.email, hideUsed, advancedQuery, videosSource
         );
 
         if (errorInfo) {
@@ -59,7 +77,7 @@ export async function GET(request) {
             const fetchPage = (n) => getDataInternal(
                 query, n, EXPORT_BATCH_SIZE, sortBy, sortOrder,
                 mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-                profileId, user.email, hideUsed, advancedQuery
+                profileId, user.email, hideUsed, advancedQuery, videosSource
             );
             const toRow = (video) => JSON.stringify({
                 title: video.Title || '',
@@ -73,11 +91,15 @@ export async function GET(request) {
                         controller.enqueue(encoder.encode('['));
                         let rows = data;
                         let written = 0;
+                        let fetched = 0;
                         for (let n = 1; rows.length > 0; ) {
-                            const chunk = rows.map((video, i) => `${written + i === 0 ? '\n' : ',\n'}${toRow(video)}`).join('');
-                            controller.enqueue(encoder.encode(chunk));
-                            written += rows.length;
-                            if (rows.length < EXPORT_BATCH_SIZE || written >= total) break;
+                            // Copyright-flagged channels never go into an export file.
+                            const allowed = rows.filter(isExportable);
+                            const chunk = allowed.map((video, i) => `${written + i === 0 ? '\n' : ',\n'}${toRow(video)}`).join('');
+                            if (chunk) controller.enqueue(encoder.encode(chunk));
+                            written += allowed.length;
+                            fetched += rows.length;
+                            if (rows.length < EXPORT_BATCH_SIZE || fetched >= total) break;
                             n += 1;
                             const [next, , nextError] = await fetchPage(n);
                             if (nextError) throw new Error(nextError);
@@ -108,10 +130,10 @@ export async function GET(request) {
         const response = NextResponse.json(responsePayload);
 
         // Ghi log lịch sử tìm kiếm vẫn dùng Supabase
-        if (page === 1 && query && query.trim()) {
+        if (!isPlaylistScope && page === 1 && query && query.trim()) {
             logSearchHistory(supabase, query, mode, total, user?.email, validTimeZone(request.headers.get('x-user-timezone')));
         }
-        if (page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
+        if (!isPlaylistScope && page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
             recordSiteEvent({
                 type: 'search',
                 path: '/api/data',
@@ -187,7 +209,8 @@ export async function getDataInternal(
     profileId = null,
     userEmail = null,
     hideUsed = false,
-    advancedQuery = null
+    advancedQuery = null,
+    videosSource = 'videos'
 ) {
     // Dùng LOCAL PostgreSQL cho video data
     return await queryVideos({
@@ -207,5 +230,6 @@ export async function getDataInternal(
         userEmail,
         hideUsed,
         advancedQuery,
+        videosSource,
     });
 }

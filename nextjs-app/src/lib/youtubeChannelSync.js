@@ -65,7 +65,7 @@ function throwIfAborted(signal) {
     throw err;
 }
 
-async function youtubeGet(path, params = {}, options = {}) {
+export async function youtubeGet(path, params = {}, options = {}) {
     const apiKey = getApiKey();
     if (!apiKey) {
         throw new Error('YOUTUBE_API_KEY is not configured');

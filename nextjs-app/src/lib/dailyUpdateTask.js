@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { syncAllPlaylists } from './playlistImports';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getPool } from './localDb';
@@ -665,6 +666,20 @@ async function runChannelSyncQueue(channels) {
     if (failed) throw failed.reason;
 }
 
+// Imported playlists (admin playlist tab) pick up new videos once a day; failures only log.
+async function refreshImportedPlaylists() {
+    try {
+        setProgress({ label: 'Đang cập nhật playlist đã import' });
+        const { total, failed } = await syncAllPlaylists(
+            { signal: globalState.abortController?.signal },
+            (level, message) => addLog(level, message),
+        );
+        if (total) addLog(failed ? 'warning' : 'info', `Đã cập nhật ${total - failed}/${total} playlist.`);
+    } catch (err) {
+        addLog('warning', `Không thể cập nhật playlist: ${err.message}`);
+    }
+}
+
 async function runDailyUpdate({ mode = 'all' } = {}) {
     const analysisOnly = mode === 'analysis';
     globalState.stopRequested = false;
@@ -705,6 +720,7 @@ async function runDailyUpdate({ mode = 'all' } = {}) {
 
             await runChannelSyncQueue(channels);
             await queueChannelAddedNotification(promotedIds);
+            await refreshImportedPlaylists();
         }
 
         globalState.phase = 'analysis';
