@@ -760,6 +760,14 @@ const DataTable = ({
     initialData,
     // Set by the guided tour: 'history' | 'presets' opens that UI with sample data.
     tourDemo = null,
+    // Extra query string for /api/data, e.g. 'playlist=1,2' on the admin playlist tab.
+    // The parent remounts DataTable (key) when it changes.
+    listScope = '',
+    // Overrides for the admin playlist tab, which reads through /api/admin/playlists/*.
+    dataEndpoint = '/api/data',
+    channelsEndpoint = '/api/channels',
+    suggestionsEndpoint = '/api/suggestions/preload',
+    suggestionsSearchEndpoint = '/api/suggestions',
 }) => {
 
     const [data, setData] = useState(initialData?.data || []);
@@ -1000,7 +1008,7 @@ const DataTable = ({
     useEffect(() => {
         const preloadIndex = async () => {
             try {
-                const res = await fetch(`${API_BASE}/api/suggestions/preload`);
+                const res = await fetch(`${API_BASE}${suggestionsEndpoint}`);
                 if (res.ok) {
                     const data = await res.json();
                     localIndexRef.current = data;
@@ -1030,7 +1038,7 @@ const DataTable = ({
 
     const fetchChannels = async () => {
         try {
-            const res = await fetch(`${API_BASE}/api/channels`);
+            const res = await fetch(`${API_BASE}${channelsEndpoint}`);
             if (res.ok) {
                 const data = await res.json();
                 const normalizedChannels = Array.isArray(data)
@@ -1140,8 +1148,9 @@ const DataTable = ({
             if (mode === 'advanced' && advancedQuery) {
                 filterParams += `&advanced_query=${encodeURIComponent(JSON.stringify(advancedQuery))}`;
             }
+            if (listScope) filterParams += `&${listScope}`;
 
-            const url = `${API_BASE}/api/data?page=${pageNum}&size=${pageSize}${query ? `&q=${encodeURIComponent(query)}` : ''}&sort=${encodeURIComponent(sortParam)}&order=${orderParam}&mode=${mode}${filterParams}&caption_search=${captionSearch ? '1' : '0'}`;
+            const url = `${API_BASE}${dataEndpoint}?page=${pageNum}&size=${pageSize}${query ? `&q=${encodeURIComponent(query)}` : ''}&sort=${encodeURIComponent(sortParam)}&order=${orderParam}&mode=${mode}${filterParams}&caption_search=${captionSearch ? '1' : '0'}`;
             const response = await fetch(url, { signal, headers: userTimeZoneHeaders() });
 
             if (!response.ok) throw new Error('Failed to fetch data');
@@ -1516,7 +1525,7 @@ const DataTable = ({
 
         try {
             const res = await fetch(
-                `${API_BASE}/api/suggestions?q=${encodeURIComponent(trimmed)}`,
+                `${API_BASE}${suggestionsSearchEndpoint}?q=${encodeURIComponent(trimmed)}`,
                 { signal: controller.signal }
             );
             if (res.ok) {

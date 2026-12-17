@@ -698,6 +698,8 @@ export async function queryVideos({
     userEmail = null,
     hideUsed = false,
     advancedQuery = null,
+    // Admin playlist tab: SQL that stands in for the videos table (see playlistVideosSource).
+    videosSource = 'videos',
 } = {}) {
     await ensureUsageSchema();
     const db = getPool();
@@ -883,7 +885,7 @@ export async function queryVideos({
                 countConditions.push(`NOT ${appendUsedPredicate(countParams, profileId, userEmail)}`);
             }
             const countWhereClause = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : '';
-            const countSql = `SELECT COUNT(*) as total FROM videos ${countWhereClause}`;
+            const countSql = `SELECT COUNT(*) as total FROM ${videosSource} ${countWhereClause}`;
             const countResult = await db.query(countSql, countParams);
             return parseInt(countResult.rows[0].total, 10);
         };
@@ -916,7 +918,7 @@ export async function queryVideos({
                 countConditions.push(`NOT ${appendUsedPredicate(countParams, profileId, userEmail)}`);
             }
             const countWhereClause = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : '';
-            const countSql = `SELECT COUNT(*) as total FROM videos ${countWhereClause}`;
+            const countSql = `SELECT COUNT(*) as total FROM ${videosSource} ${countWhereClause}`;
             const countResult = await db.query(countSql, countParams);
             const totalCount = parseInt(countResult.rows[0].total, 10);
 
@@ -999,7 +1001,7 @@ export async function queryVideos({
                     ${facetScoreSelect},
                     ${facetTitleScoreSelect},
                     ${usedSelect}
-                FROM videos
+                FROM ${videosSource}
                 ${dataWhereClause}
                 ${activeOrderClause}
                 LIMIT $${limitParam} OFFSET $${offsetParam}
