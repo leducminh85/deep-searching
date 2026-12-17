@@ -3,7 +3,7 @@ import { createClient } from '../../../utils/supabase/server';
 import { queryVideos } from '../../../lib/localDb';
 import { recordSiteEvent } from '../../../lib/siteMetrics';
 import { localWallClock, validTimeZone } from '../../../lib/timeZone';
-import { isAdminRequest } from '../../../lib/adminAuth';
+import { getPlaylistViewer } from '../../../lib/playlistAccess';
 import { ensurePlaylistSchema, parsePlaylistScope, playlistVideosSource } from '../../../lib/playlistImports';
 
 let _cachedData = null;
@@ -13,21 +13,21 @@ const isExportable = (video) => String(video?.['Channel Status'] || '').toLowerC
 export async function GET(request) {
     const startedAt = Date.now();
     try {
-        // Auth vẫn dùng Supabase
         const { searchParams } = new URL(request.url);
-        // Admin playlist tab: the list is limited to the chosen imported playlists.
+        // /playlist page: the list is limited to the chosen imported playlists. Any signed-in
+        // user may read it; an admin-only browser (no user session) may too.
         const playlistParam = searchParams.get('playlist');
         const isPlaylistScope = playlistParam !== null;
-        if (isPlaylistScope && !(await isAdminRequest())) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        let user = null;
+        let supabase = null;
+        if (isPlaylistScope) {
+            user = await getPlaylistViewer();
+        } else {
+            supabase = await createClient();
+            const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
+            if (!authError) user = authUser;
         }
-
-        const supabase = await createClient();
-        const { data: { user: authUser }, error: authError } = await supabase.auth.getUser();
-        // The admin cookie alone is enough for the playlist tab; profiles then stay unavailable.
-        const user = authUser || (isPlaylistScope ? { email: null } : null);
-
-        if ((authError && !isPlaylistScope) || !user) {
+        if (!user) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 

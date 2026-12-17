@@ -7144,3 +7144,8 @@ th {
 .theme-toggle.admin-playlist-hl.on {
   background: rgba(99, 102, 241, 0.16); border-color: rgba(129, 140, 248, 0.55); color: #a5b4fc;
 }
+.playlist-standalone { width: 100%; max-width: 100%; margin: 0; padding: 1.5rem 2rem 2rem; }
+.playlist-standalone-header { display: flex; align-items: center; gap: 0.75rem; }
+.playlist-standalone-header h1 { flex: 1; margin: 0; font-size: 1.35rem; }
+.playlist-standalone-header .admin-icon-btn { display: inline-grid; place-items: center; }
+[data-theme='light'] .theme-toggle.admin-playlist-hl.on { color: #4f46e5; border-color: rgba(79, 70, 229, 0.45); }

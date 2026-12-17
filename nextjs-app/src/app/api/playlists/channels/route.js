@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '../../../../../lib/adminAuth';
-import { getPool } from '../../../../../lib/localDb';
-import { ensurePlaylistSchema, parsePlaylistScope, playlistVideosSource } from '../../../../../lib/playlistImports';
+import { requirePlaylistAccess } from '../../../../lib/playlistAccess';
+import { getPool } from '../../../../lib/localDb';
+import { ensurePlaylistSchema, parsePlaylistScope, playlistVideosSource } from '../../../../lib/playlistImports';
 
-/** Channel names in the scoped playlists, for the channel filter of the playlist tab. */
+/** Channel names in the scoped playlists, for the channel filter of the /playlist page. */
 export async function GET(request) {
-    const unauthorized = await requireAdmin();
+    const unauthorized = await requirePlaylistAccess();
     if (unauthorized) return unauthorized;
     try {
         await ensurePlaylistSchema();
