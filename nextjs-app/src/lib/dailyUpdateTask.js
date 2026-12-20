@@ -680,6 +680,39 @@ async function refreshImportedPlaylists() {
     }
 }
 
+// Finds videos that reuse the same footage. Its own process, because comparing every caption
+// takes about a minute of CPU. A failure only logs: the previous groups stay in place.
+async function groupSituations() {
+    setProgress({ label: 'Đang tìm video trùng tình huống' });
+    addLog('info', 'Đang tìm video trùng tình huống.');
+    const scriptPath = path.join(process.cwd(), 'scripts', 'group-situations.mjs');
+    await new Promise((resolve) => {
+        const child = spawn(process.execPath, [scriptPath], { env: process.env, windowsHide: true });
+        const signal = globalState.abortController?.signal;
+        const abortChild = () => child.kill();
+        signal?.addEventListener('abort', abortChild, { once: true });
+        let output = '';
+        let errors = '';
+        child.stdout.on('data', (chunk) => { output += chunk; });
+        child.stderr.on('data', (chunk) => { errors += chunk; });
+        child.on('error', (err) => { errors += err.message; });
+        child.on('close', (code) => {
+            signal?.removeEventListener('abort', abortChild);
+            if (code === 0) {
+                try {
+                    const { groups, duplicates } = JSON.parse(output);
+                    addLog('info', `Video trùng tình huống: ${duplicates} video trong ${groups} nhóm.`);
+                } catch {
+                    addLog('info', 'Đã cập nhật video trùng tình huống.');
+                }
+            } else if (!signal?.aborted) {
+                addLog('warning', `Không thể tìm video trùng: ${errors.trim().slice(-300) || `mã ${code}`}`);
+            }
+            resolve();
+        });
+    });
+}
+
 async function runDailyUpdate({ mode = 'all' } = {}) {
     const analysisOnly = mode === 'analysis';
     globalState.stopRequested = false;
@@ -727,6 +760,9 @@ async function runDailyUpdate({ mode = 'all' } = {}) {
         setProgress({ label: 'Đang phân tích caption/summary từ database', percent: analysisOnly ? 5 : 55 });
         throwIfStopRequested();
         await runDatabaseAnalysis();
+        throwIfStopRequested();
+        await groupSituations();
+        throwIfStopRequested();
 
         globalState.status = 'completed';
         globalState.phase = 'completed';
