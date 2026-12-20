@@ -6719,7 +6719,7 @@ th {
 }
 
 .header-settings.open .header-settings-items {
-  max-width: 400px;
+  max-width: 460px;
   pointer-events: auto;
 }
 
@@ -7149,3 +7149,24 @@ th {
 .playlist-standalone-header h1 { flex: 1; margin: 0; font-size: 1.35rem; }
 .playlist-standalone-header .admin-icon-btn { display: inline-grid; place-items: center; }
 [data-theme='light'] .theme-toggle.admin-playlist-hl.on { color: #4f46e5; border-color: rgba(79, 70, 229, 0.45); }
+
+/* Grouped list: a quiet "N video trùng" toggle and the rows it opens. */
+.duplicate-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  flex-basis: max-content;
+  padding: 0.1rem 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.duplicate-toggle:hover { color: var(--text-color); text-decoration: underline; text-underline-offset: 3px; }
+.duplicate-toggle svg { transition: transform 0.2s ease; }
+.duplicate-toggle[aria-expanded='true'] svg:not(.spin) { transform: rotate(180deg); }
+.duplicate-row td { background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
+.duplicate-row td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary-color) 55%, transparent); }

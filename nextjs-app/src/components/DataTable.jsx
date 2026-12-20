@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import React, { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2 } from 'lucide-react';
 import SearchCat from './SearchCat';
 import SearchHistoryDropdown from './SearchHistoryDropdown';
@@ -768,6 +768,8 @@ const DataTable = ({
     channelsEndpoint = '/api/channels',
     suggestionsEndpoint = '/api/suggestions/preload',
     suggestionsSearchEndpoint = '/api/suggestions',
+    // Show one row per situation; its other videos open under it.
+    groupSituations = false,
 }) => {
 
     const [data, setData] = useState(initialData?.data || []);
@@ -778,6 +780,9 @@ const DataTable = ({
     const isFirstRun = useRef(true);
     const lastUsageRefreshKeyRef = useRef(usageRefreshKey || 0);
     const lastCaptionRefreshKeyRef = useRef(captionRefreshKey || 0);
+    const lastGroupSituationsRef = useRef(groupSituations);
+    // situation id -> { loading, error, rows } for each opened "N video trùng".
+    const [openSituations, setOpenSituations] = useState({});
 
     const [searchTags, setSearchTags] = useState([]);
     const [appliedTags, setAppliedTags] = useState([]);
@@ -854,6 +859,8 @@ const DataTable = ({
     const [presetError, setPresetError] = useState('');
 
     const API_BASE = '';
+    const openSituationsRef = useRef(openSituations);
+    useEffect(() => { openSituationsRef.current = openSituations; }, [openSituations]);
 
     // Column resizing state
     const [columnWidths, setColumnWidths] = useState({});
@@ -870,7 +877,7 @@ const DataTable = ({
     const [exportError, setExportError] = useState('');
     const exportControllerRef = useRef(null);
     // Match the initial server-rendered list until a client search succeeds.
-    const displayedListUrlRef = useRef(`/api/data?page=1&size=50&sort=date_published&order=desc&mode=${searchMode}&caption_search=1${activeProfile?.id ? `&profile_id=${encodeURIComponent(activeProfile.id)}&hide_used=1` : ''}`);
+    const displayedListUrlRef = useRef(`/api/data?page=1&size=50&sort=date_published&order=desc&mode=${searchMode}&caption_search=1${activeProfile?.id ? `&profile_id=${encodeURIComponent(activeProfile.id)}&hide_used=1` : ''}${groupSituations ? '&group=1' : ''}`);
     const [urlError, setUrlError] = useState('');
     const [noteError, setNoteError] = useState('');
     const channelActionCloseTimerRef = useRef(null);
@@ -970,7 +977,10 @@ const DataTable = ({
             lastCaptionRefreshKeyRef.current = captionRefreshKey || 0;
         }
 
-        if ((usageRefreshChanged || captionRefreshChanged) && page !== 1) {
+        const groupChanged = lastGroupSituationsRef.current !== groupSituations;
+        lastGroupSituationsRef.current = groupSituations;
+
+        if ((usageRefreshChanged || captionRefreshChanged || groupChanged) && page !== 1) {
             setPage(1);
             return;
         }
@@ -997,7 +1007,7 @@ const DataTable = ({
             Boolean(hideUsedEnabled && activeProfile?.id),
             appliedAdvancedSearch?.plan || null
         );
-    }, [appliedTags, appliedAdvancedSearch, page, sortConfig, appliedFilters, usageRefreshKey, captionRefreshKey]);
+    }, [appliedTags, appliedAdvancedSearch, page, sortConfig, appliedFilters, usageRefreshKey, captionRefreshKey, groupSituations]);
 
     // Lấy danh sách kênh khi component mount
     useEffect(() => {
@@ -1104,6 +1114,7 @@ const DataTable = ({
             setShowScrollTop(false);
             setLoading(true);
             setData([]);
+            setOpenSituations({});
             setProgress(0);
 
             // Giả lập tiến trình chạy từ 0 đến 60-80% trong 5 giây
@@ -1149,6 +1160,7 @@ const DataTable = ({
                 filterParams += `&advanced_query=${encodeURIComponent(JSON.stringify(advancedQuery))}`;
             }
             if (listScope) filterParams += `&${listScope}`;
+            if (groupSituations) filterParams += '&group=1';
 
             const url = `${API_BASE}${dataEndpoint}?page=${pageNum}&size=${pageSize}${query ? `&q=${encodeURIComponent(query)}` : ''}&sort=${encodeURIComponent(sortParam)}&order=${orderParam}&mode=${mode}${filterParams}&caption_search=${captionSearch ? '1' : '0'}`;
             const response = await fetch(url, { signal, headers: userTimeZoneHeaders() });
@@ -1204,6 +1216,40 @@ const DataTable = ({
             }
         }
     };
+
+    // Opens or closes the other videos of a situation, read with the filters of the shown list.
+    const toggleSituation = useCallback(async (row) => {
+        const id = row['Situation Id'];
+        const setOne = (value) => setOpenSituations((prev) => {
+            const next = { ...prev };
+            if (value) next[id] = value;
+            else delete next[id];
+            return next;
+        });
+        if (openSituationsRef.current[id] && !openSituationsRef.current[id].error) {
+            setOne(null);
+            return;
+        }
+        setOne({ loading: true, rows: [] });
+        const listUrl = displayedListUrlRef.current;
+        try {
+            const url = new URL(listUrl, window.location.origin);
+            url.searchParams.delete('group');
+            url.searchParams.set('situation', id);
+            url.searchParams.set('page', '1');
+            url.searchParams.set('size', '100');
+            url.searchParams.set('sort', 'date_published');
+            url.searchParams.set('order', 'asc');
+            const response = await fetch(url.toString(), { headers: userTimeZoneHeaders() });
+            if (!response.ok) throw new Error('Failed to fetch data');
+            const result = await response.json();
+            // The list was reloaded or the row was closed meanwhile.
+            if (displayedListUrlRef.current !== listUrl || !openSituationsRef.current[id]) return;
+            setOne({ rows: (result.data || []).filter((video) => video.URL !== row.URL) });
+        } catch {
+            if (displayedListUrlRef.current === listUrl && openSituationsRef.current[id]) setOne({ error: true, rows: [] });
+        }
+    }, []);
 
     const handleExport = async () => {
         if (exportControllerRef.current || loading || data.length === 0) return;
@@ -2212,6 +2258,20 @@ const DataTable = ({
                 <div className="title-cell">
                     <Highlight text={value} searches={activeHighlightTerms} enabled={highlightEnabled} />
                     {row.Used && <span className="used-video-badge">Đã dùng</span>}
+                    {row['Duplicate Count'] > 0 && (
+                        <button
+                            type="button"
+                            className="duplicate-toggle"
+                            onClick={() => toggleSituation(row)}
+                            aria-expanded={Boolean(openSituations[row['Situation Id']])}
+                            title="Xem các video dùng chung tình huống"
+                        >
+                            {formatCount(row['Duplicate Count'])} video trùng
+                            {openSituations[row['Situation Id']]?.loading
+                                ? <Loader2 className="spin" size={13} aria-hidden="true" />
+                                : <ChevronDown size={13} aria-hidden="true" />}
+                        </button>
+                    )}
                 </div>
             );
         }
@@ -2268,8 +2328,8 @@ const DataTable = ({
     // The result rows (long summaries + highlighting) are the most expensive part of this
     // component. Memoize them so typing in the search inputs does not re-render every row.
     // renderCell only closes over the deps below plus stable setters/refs.
-    const tableRows = useMemo(() => visibleData.map((row, index) => (
-        <tr key={index}>
+    const renderRow = (row, key, className) => (
+        <tr key={key} className={className}>
             {headers.map(header => (
                 <td key={header} className={getHeaderClass(header)}>
                     <div className="scroll-cell">
@@ -2278,8 +2338,22 @@ const DataTable = ({
                 </td>
             ))}
         </tr>
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    )), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled]);
+    );
+    const tableRows = useMemo(() => visibleData.map((row, index) => {
+        const situation = row['Duplicate Count'] > 0 ? openSituations[row['Situation Id']] : null;
+        return (
+            <Fragment key={index}>
+                {renderRow(row, 'main', situation ? 'situation-open' : undefined)}
+                {situation?.rows.map((video) => renderRow(video, video.URL, 'duplicate-row'))}
+                {situation?.error && (
+                    <tr className="duplicate-row">
+                        <td colSpan={headers.length}>Không tải được video trùng. Bấm lại để thử.</td>
+                    </tr>
+                )}
+            </Fragment>
+        );
+    }    // eslint-disable-next-line react-hooks/exhaustive-deps
+    ), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled, openSituations]);
 
     const activeSearchMode = activeSearchTab === 'ai' ? 'ai' : searchMode;
     const activeSearchModeTitle = activeSearchMode === 'ai'

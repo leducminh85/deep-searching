@@ -2,7 +2,7 @@
 
 import React, { useRef, useState, useEffect, useLayoutEffect } from 'react';
 import Link from 'next/link';
-import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, X, Play, Maximize2, SlidersHorizontal } from 'lucide-react';
+import { Sun, Moon, Highlighter, LogOut, Languages, Captions, CircleHelp, Layers, X, Play, Maximize2, SlidersHorizontal } from 'lucide-react';
 import NotificationBell from '../components/NotificationBell';
 import { getDemoNotifications } from '../lib/tourDemoData';
 import dynamic from 'next/dynamic';
@@ -88,11 +88,13 @@ function writeClientSetting(name, value) {
   }
 }
 
-export default function HomePageClient({ initialData, initialProfile = null, initialSearchMode = 'and', currentUserKey = 'anonymous' }) {
+export default function HomePageClient({ initialData, initialProfile = null, initialSearchMode = 'and', initialGroupSituations = false, currentUserKey = 'anonymous' }) {
   const tutorialVideoRef = useRef(null);
   const [theme, setTheme] = useState('dark');
   const [highlightEnabled, setHighlightEnabled] = useState(true);
   const [searchMode, setSearchMode] = useState(VALID_SEARCH_MODES.has(initialSearchMode) ? initialSearchMode : 'and');
+  // Kept in a cookie so the server renders the first list the same way.
+  const [groupSituations, setGroupSituations] = useState(initialGroupSituations);
   const [translateEnabled, setTranslateEnabled] = useState(false);
   const [captionSearchEnabled, setCaptionSearchEnabled] = useState(false);
   const [captionRefreshKey, setCaptionRefreshKey] = useState(0);
@@ -478,6 +480,19 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
             <div className="header-settings-items" aria-hidden={!settingsShown}>
               <button
                 type="button"
+                className={`header-icon-btn ${groupSituations ? 'on' : ''}`}
+                style={{ '--item-index': 6 }}
+                onClick={() => {
+                  setGroupSituations(!groupSituations);
+                  setClientCookie('groupSituations', String(!groupSituations));
+                }}
+                aria-pressed={groupSituations}
+                title={groupSituations ? "Hiện lại video trùng tình huống" : "Ẩn video trùng tình huống"}
+              >
+                <Layers size={22} />
+              </button>
+              <button
+                type="button"
                 className={`header-icon-btn tour-highlight ${highlightEnabled ? 'on' : ''}`}
                 style={{ '--item-index': 5 }}
                 onClick={() => setHighlightEnabled(!highlightEnabled)}
@@ -537,6 +552,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
           translateEnabled={translateEnabled}
           captionSearchEnabled={captionSearchEnabled}
           hideUsedEnabled={true}
+          groupSituations={groupSituations}
           activeProfile={activeProfile}
           profileControl={(
             <ProfileManager

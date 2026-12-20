@@ -1,3 +1,4 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '../../utils/supabase/server';
 import { getActiveProfile } from '../../lib/usageProfiles';
@@ -22,5 +23,6 @@ export default async function PlaylistPage() {
     } catch (err) {
         console.warn('[playlist] Unable to load active profile:', err?.message || err);
     }
-    return <PlaylistPageClient initialProfile={initialProfile} />;
+    const groupSituations = (await cookies()).get('groupSituations')?.value === 'true';
+    return <PlaylistPageClient initialProfile={initialProfile} initialGroupSituations={groupSituations} />;
 }

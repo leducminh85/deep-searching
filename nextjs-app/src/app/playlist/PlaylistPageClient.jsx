@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ExternalLink, Highlighter, Moon, Sun, ListPlus, ListVideo, Loader2, Plus, RefreshCcw, Trash2, UserPlus } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Highlighter, Layers, Moon, Sun, ListPlus, ListVideo, Loader2, Plus, RefreshCcw, Trash2, UserPlus } from 'lucide-react';
 import DataTable from '../../components/DataTable';
 import ProfileManager from '../../components/ProfileManager';
 import { Toast } from '../../components/admin/AdminFeedback';
@@ -20,7 +20,8 @@ function readTheme() {
     }
 }
 
-export default function PlaylistPageClient({ initialProfile = null }) {
+export default function PlaylistPageClient({ initialProfile = null, initialGroupSituations = false }) {
+    const [groupSituations, setGroupSituations] = useState(initialGroupSituations);
     const [theme, setTheme] = useState('dark');
     const [playlists, setPlaylists] = useState([]);
     const [selectedIds, setSelectedIds] = useState(null); // null = every playlist
@@ -287,6 +288,7 @@ export default function PlaylistPageClient({ initialProfile = null }) {
                         translateEnabled={false}
                         captionSearchEnabled={false}
                         hideUsedEnabled={true}
+                        groupSituations={groupSituations}
                         activeProfile={activeProfile}
                         profileControl={(
                             <>
@@ -298,6 +300,20 @@ export default function PlaylistPageClient({ initialProfile = null }) {
                                     title={highlightEnabled ? 'Tắt highlight từ khóa' : 'Bật highlight từ khóa'}
                                 >
                                     <Highlighter size={20} />
+                                </button>
+                                <button
+                                    type="button"
+                                    className={`theme-toggle admin-playlist-hl ${groupSituations ? 'on' : ''}`}
+                                    onClick={() => {
+                                        const next = !groupSituations;
+                                        setGroupSituations(next);
+                                        // Shared with the home page.
+                                        document.cookie = `groupSituations=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
+                                    }}
+                                    aria-pressed={groupSituations}
+                                    title={groupSituations ? 'Hiện lại video trùng tình huống' : 'Ẩn video trùng tình huống'}
+                                >
+                                    <Layers size={20} />
                                 </button>
                                 <ProfileManager
                                     initialProfile={activeProfile}

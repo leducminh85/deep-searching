@@ -29,6 +29,7 @@ export default async function HomePage() {
   const sortOrder = 'desc';
   const cookieSearchMode = cookieStore.get(SEARCH_MODE_COOKIE)?.value;
   const mode = VALID_SEARCH_MODES.has(cookieSearchMode) ? cookieSearchMode : 'and';
+  const groupSituations = cookieStore.get('groupSituations')?.value === 'true';
   const query = null;
   const minViews = null;
   const maxViews = null;
@@ -58,7 +59,10 @@ export default async function HomePage() {
         captionSearch,
         initialProfile?.id || null,
         user.email,
-        Boolean(initialProfile)
+        Boolean(initialProfile),
+        null,
+        'videos',
+        groupSituations
       );
 
       if (errorInfo) {
@@ -77,6 +81,7 @@ export default async function HomePage() {
       initialData={initialData}
       initialProfile={initialProfile}
       initialSearchMode={mode}
+      initialGroupSituations={groupSituations}
       currentUserKey={user?.id || user?.email || 'anonymous'}
     />
   );
