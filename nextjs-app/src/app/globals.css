@@ -7170,3 +7170,23 @@ th {
 .duplicate-toggle[aria-expanded='true'] svg:not(.spin) { transform: rotate(180deg); }
 .duplicate-row td { background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
 .duplicate-row td:first-child { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary-color) 55%, transparent); }
+
+/* Narrow screens have no room beside the trigger: the settings buttons open below it. */
+@media (max-width: 720px) {
+  .header-settings { position: relative; }
+  .header-settings-items {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 60;
+    border-radius: 14px;
+    background: var(--bg-color);
+  }
+  .header-settings.open .header-settings-items {
+    display: grid;
+    grid-template-columns: repeat(4, 50px);
+    width: max-content;
+    padding: 0.4rem;
+    box-shadow: 0 0 0 1px var(--glass-border), 0 12px 30px rgba(0, 0, 0, 0.35);
+  }
+}
