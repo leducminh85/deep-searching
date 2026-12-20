@@ -145,6 +145,15 @@ export async function ensureUsageSchema() {
             await db.query(`ALTER TABLE channel_sources ADD COLUMN IF NOT EXISTS channel_thumbnail TEXT`);
             await db.query(`ALTER TABLE channel_sources ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE`);
             await db.query(`CREATE INDEX IF NOT EXISTS idx_channel_sources_hidden ON channel_sources(hidden)`);
+
+            // Filled by scripts/group-situations.mjs; videos without a duplicate have no row.
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS video_situations (
+                    video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+                    group_id INTEGER NOT NULL
+                )
+            `);
+            await db.query(`CREATE INDEX IF NOT EXISTS idx_video_situations_group_id ON video_situations(group_id)`);
         })().catch((err) => {
             usageSchemaPromise = null;
             throw err;
@@ -171,6 +180,34 @@ function appendUsedPredicate(params, profileId, userEmail) {
                 (videos.video_key IS NOT NULL AND pu.video_key = videos.video_key)
                 OR pu.url = videos.url
               )
+        )
+    `;
+}
+
+// Every video of a situation in which the profile already used at least one video.
+function appendUsedSituationPredicate(params, profileId, userEmail) {
+    const profileParam = params.length + 1;
+    params.push(profileId);
+    const emailParam = params.length + 1;
+    params.push(userEmail);
+    const usedIn = (match) => `
+        SELECT used_vs.group_id
+        FROM profile_used_videos pu
+        INNER JOIN usage_profiles up ON up.id = pu.profile_id
+        INNER JOIN videos used_v ON ${match}
+        INNER JOIN video_situations used_vs ON used_vs.video_id = used_v.id
+        WHERE pu.profile_id = $${profileParam} AND up.user_email = $${emailParam}
+    `;
+
+    return `
+        COALESCE(videos.id, 0) IN (
+            SELECT vs.video_id
+            FROM video_situations vs
+            WHERE vs.group_id IN (
+                ${usedIn('used_v.video_key = pu.video_key')}
+                UNION
+                ${usedIn('used_v.url = pu.url')}
+            )
         )
     `;
 }
@@ -700,6 +737,10 @@ export async function queryVideos({
     advancedQuery = null,
     // Admin playlist tab: SQL that stands in for the videos table (see playlistVideosSource).
     videosSource = 'videos',
+    // Show one video per situation (the earliest of those matching the filters).
+    groupSituations = false,
+    // Only the videos of this situation (the rows under "N video trùng").
+    situationId = null,
 } = {}) {
     await ensureUsageSchema();
     const db = getPool();
@@ -865,6 +906,12 @@ export async function queryVideos({
         }
     }
 
+    if (situationId !== null) {
+        conditions.push(`videos.id IN (SELECT video_id FROM video_situations WHERE group_id = $${paramIndex})`);
+        params.push(situationId);
+        paramIndex++;
+    }
+
     const rankCanApply = Boolean(ftsQuery);
     const relevanceSortActive = isRelevanceSort && rankCanApply;
     // Keep ties stable when the same list is fetched with a larger export limit.
@@ -910,15 +957,20 @@ export async function queryVideos({
             advancedSearchMeta.rank_applied = relevanceSortActive;
         }
 
+        const situationGroup = '(SELECT vs.group_id FROM video_situations vs WHERE vs.video_id = videos.id)';
+        const situationKey = `COALESCE(${situationGroup}::TEXT, videos.url)`;
+
         const runVideoQuery = async (baseParams) => {
             // Count query
             const countParams = [...baseParams];
             const countConditions = [...conditions];
             if (canUseProfileFilter && hideUsed) {
                 countConditions.push(`NOT ${appendUsedPredicate(countParams, profileId, userEmail)}`);
+                if (groupSituations) countConditions.push(`NOT ${appendUsedSituationPredicate(countParams, profileId, userEmail)}`);
             }
             const countWhereClause = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : '';
-            const countSql = `SELECT COUNT(*) as total FROM ${videosSource} ${countWhereClause}`;
+            const countTarget = groupSituations ? `COUNT(DISTINCT ${situationKey})` : 'COUNT(*)';
+            const countSql = `SELECT ${countTarget} as total FROM ${videosSource} ${countWhereClause}`;
             const countResult = await db.query(countSql, countParams);
             const totalCount = parseInt(countResult.rows[0].total, 10);
 
@@ -970,12 +1022,27 @@ export async function queryVideos({
             if (canUseProfileFilter) {
                 if (hideUsed) {
                     dataConditions.push(`NOT ${appendUsedPredicate(dataParams, profileId, userEmail)}`);
+                    if (groupSituations) dataConditions.push(`NOT ${appendUsedSituationPredicate(dataParams, profileId, userEmail)}`);
                 } else {
                     usedSelect = `${appendUsedPredicate(dataParams, profileId, userEmail)} AS is_used`;
                 }
             }
 
             const dataWhereClause = dataConditions.length > 0 ? `WHERE ${dataConditions.join(' AND ')}` : '';
+            // One row per situation: the earliest matching video, with how many it stands for.
+            const listSource = groupSituations
+                ? `${videosSource} INNER JOIN (
+                    SELECT pick_url, pick_count FROM (
+                        SELECT url AS pick_url,
+                               COUNT(*) OVER (PARTITION BY ${situationKey}) AS pick_count,
+                               ROW_NUMBER() OVER (PARTITION BY ${situationKey} ORDER BY date_published ASC NULLS LAST, url ASC) AS pick_rank
+                        FROM ${videosSource}
+                        ${dataWhereClause}
+                    ) ranked
+                    WHERE pick_rank = 1
+                ) picks ON picks.pick_url = videos.url`
+                : videosSource;
+            const listWhereClause = groupSituations ? '' : dataWhereClause;
             const limitParam = dataParams.length + 1;
             const offsetParam = dataParams.length + 2;
 
@@ -1000,9 +1067,10 @@ export async function queryVideos({
                     ${rankSelect},
                     ${facetScoreSelect},
                     ${facetTitleScoreSelect},
-                    ${usedSelect}
-                FROM ${videosSource}
-                ${dataWhereClause}
+                    ${usedSelect},
+                    ${groupSituations ? `pick_count - 1 AS duplicate_count, ${situationGroup} AS situation_id` : '0 AS duplicate_count, NULL AS situation_id'}
+                FROM ${listSource}
+                ${listWhereClause}
                 ${activeOrderClause}
                 LIMIT $${limitParam} OFFSET $${offsetParam}
             `;
@@ -1101,6 +1169,8 @@ export async function queryVideos({
             'Search Rank': Number(r.search_rank || 0),
             'Facet Score': Number(r.facet_score || 0),
             'Facet Title Score': Number(r.facet_title_score || 0),
+            'Duplicate Count': Number(r.duplicate_count || 0),
+            'Situation Id': r.situation_id ?? null,
         }));
 
         return [formatted, result.totalCount, null, advancedSearchMeta];

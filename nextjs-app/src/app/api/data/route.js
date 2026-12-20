@@ -57,6 +57,11 @@ export async function GET(request) {
         const profileId = searchParams.get('profile_id') || null;
         const hideUsed = searchParams.get('hide_used') === '1';
         
+        // "Gộp video trùng": one row per situation. situation=<id> lists the videos of one of them.
+        const groupSituations = searchParams.get('group') === '1';
+        const situationParam = Number(searchParams.get('situation'));
+        const situationId = Number.isSafeInteger(situationParam) && situationParam > 0 ? situationParam : null;
+
         const captionSearchParam = searchParams.get('caption_search');
         const captionSearch = captionSearchParam === '1';
 
@@ -64,7 +69,7 @@ export async function GET(request) {
         const [data, total, errorInfo, searchMeta] = await getDataInternal(
             query, page, pageSize, sortBy, sortOrder, 
             mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-            profileId, user.email, hideUsed, advancedQuery, videosSource
+            profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId
         );
 
         if (errorInfo) {
@@ -77,7 +82,7 @@ export async function GET(request) {
             const fetchPage = (n) => getDataInternal(
                 query, n, EXPORT_BATCH_SIZE, sortBy, sortOrder,
                 mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-                profileId, user.email, hideUsed, advancedQuery, videosSource
+                profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId
             );
             const toRow = (video) => JSON.stringify({
                 title: video.Title || '',
@@ -130,10 +135,10 @@ export async function GET(request) {
         const response = NextResponse.json(responsePayload);
 
         // Ghi log lịch sử tìm kiếm vẫn dùng Supabase
-        if (!isPlaylistScope && page === 1 && query && query.trim()) {
+        if (!isPlaylistScope && situationId === null && page === 1 && query && query.trim()) {
             logSearchHistory(supabase, query, mode, total, user?.email, validTimeZone(request.headers.get('x-user-timezone')));
         }
-        if (!isPlaylistScope && page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
+        if (!isPlaylistScope && situationId === null && page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
             recordSiteEvent({
                 type: 'search',
                 path: '/api/data',
@@ -210,7 +215,9 @@ export async function getDataInternal(
     userEmail = null,
     hideUsed = false,
     advancedQuery = null,
-    videosSource = 'videos'
+    videosSource = 'videos',
+    groupSituations = false,
+    situationId = null
 ) {
     // Dùng LOCAL PostgreSQL cho video data
     return await queryVideos({
@@ -231,5 +238,7 @@ export async function getDataInternal(
         hideUsed,
         advancedQuery,
         videosSource,
+        groupSituations,
+        situationId,
     });
 }
