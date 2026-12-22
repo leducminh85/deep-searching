@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Fragment, useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2 } from 'lucide-react';
+import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2, Unlink } from 'lucide-react';
 import SearchCat from './SearchCat';
 import SearchHistoryDropdown from './SearchHistoryDropdown';
 import { DEMO_FILTER_PRESETS, DEMO_SEARCH_HISTORY } from '../lib/tourDemoData';
@@ -770,6 +770,9 @@ const DataTable = ({
     suggestionsSearchEndpoint = '/api/suggestions',
     // Show one row per situation; its other videos open under it.
     groupSituations = false,
+    // /duplicate page: each grouped video gets "Tách khỏi bộ" and "Xoá khỏi kho" buttons.
+    situationEditing = false,
+    onSituationEdited = null,
 }) => {
 
     const [data, setData] = useState(initialData?.data || []);
@@ -783,6 +786,11 @@ const DataTable = ({
     const lastGroupSituationsRef = useRef(groupSituations);
     // situation id -> { loading, error, rows } for each opened "N video trùng".
     const [openSituations, setOpenSituations] = useState({});
+    // URL of the video whose edit is being saved.
+    const [editingUrl, setEditingUrl] = useState(null);
+    // Bumped to reload the list from page 1 after an edit changes which video leads a group.
+    const [reloadNonce, setReloadNonce] = useState(0);
+    const lastReloadNonceRef = useRef(0);
 
     const [searchTags, setSearchTags] = useState([]);
     const [appliedTags, setAppliedTags] = useState([]);
@@ -979,8 +987,10 @@ const DataTable = ({
 
         const groupChanged = lastGroupSituationsRef.current !== groupSituations;
         lastGroupSituationsRef.current = groupSituations;
+        const reloadRequested = lastReloadNonceRef.current !== reloadNonce;
+        lastReloadNonceRef.current = reloadNonce;
 
-        if ((usageRefreshChanged || captionRefreshChanged || groupChanged) && page !== 1) {
+        if ((usageRefreshChanged || captionRefreshChanged || groupChanged || reloadRequested) && page !== 1) {
             setPage(1);
             return;
         }
@@ -1007,7 +1017,7 @@ const DataTable = ({
             Boolean(hideUsedEnabled && activeProfile?.id),
             appliedAdvancedSearch?.plan || null
         );
-    }, [appliedTags, appliedAdvancedSearch, page, sortConfig, appliedFilters, usageRefreshKey, captionRefreshKey, groupSituations]);
+    }, [appliedTags, appliedAdvancedSearch, page, sortConfig, appliedFilters, usageRefreshKey, captionRefreshKey, groupSituations, reloadNonce]);
 
     // Lấy danh sách kênh khi component mount
     useEffect(() => {
@@ -1250,6 +1260,44 @@ const DataTable = ({
             if (displayedListUrlRef.current === listUrl && openSituationsRef.current[id]) setOne({ error: true, rows: [] });
         }
     }, []);
+
+    // Takes a video out of its group ('detach') or out of the library lists ('hide').
+    // A video under an opened group is removed in place; the leading video of a group
+    // reloads the list, since another video of the group now leads it.
+    const editSituation = async (row, action) => {
+        const parent = row.__situationOf || null;
+        const title = row.Title || row.URL;
+        const question = action === 'hide'
+            ? `Xoá "${title}" khỏi kho? Video sẽ không hiện ở mọi danh sách nữa (có thể hoàn tác).`
+            : `Tách "${title}" ra khỏi bộ video trùng?`;
+        if (!window.confirm(question)) return;
+        setEditingUrl(row.URL);
+        try {
+            const res = await fetch(`${API_BASE}/api/situations/edits`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: row.URL, action }),
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.error || 'Không lưu được thay đổi');
+            if (parent) {
+                const id = parent['Situation Id'];
+                setOpenSituations((prev) => (prev[id]
+                    ? { ...prev, [id]: { ...prev[id], rows: prev[id].rows.filter((video) => video.URL !== row.URL) } }
+                    : prev));
+                setData((prev) => prev.map((item) => (item.URL === parent.URL
+                    ? { ...item, 'Duplicate Count': Math.max(0, (item['Duplicate Count'] || 0) - 1) }
+                    : item)));
+            } else {
+                setReloadNonce((n) => n + 1);
+            }
+            onSituationEdited?.({ url: row.URL, action });
+        } catch (err) {
+            window.alert(err.message);
+        } finally {
+            setEditingUrl(null);
+        }
+    };
 
     const handleExport = async () => {
         if (exportControllerRef.current || loading || data.length === 0) return;
@@ -2258,6 +2306,8 @@ const DataTable = ({
                 <div className="title-cell">
                     <Highlight text={value} searches={activeHighlightTerms} enabled={highlightEnabled} />
                     {row.Used && <span className="used-video-badge">Đã dùng</span>}
+                    {(row['Duplicate Count'] > 0 || (situationEditing && row.__situationOf)) && (
+                    <div className="title-cell-meta">
                     {row['Duplicate Count'] > 0 && (
                         <button
                             type="button"
@@ -2271,6 +2321,22 @@ const DataTable = ({
                                 ? <Loader2 className="spin" size={13} aria-hidden="true" />
                                 : <ChevronDown size={13} aria-hidden="true" />}
                         </button>
+                    )}
+                    {situationEditing && (row.__situationOf || row['Duplicate Count'] > 0) && (
+                        <span className="situation-edit-actions">
+                            {editingUrl === row.URL ? <Loader2 className="spin" size={13} aria-hidden="true" /> : (
+                                <>
+                                    <button type="button" onClick={() => editSituation(row, 'detach')} disabled={Boolean(editingUrl)} title="Tách video này khỏi bộ trùng (ghép nhầm)">
+                                        <Unlink size={13} aria-hidden="true" /> Tách khỏi bộ
+                                    </button>
+                                    <button type="button" className="danger" onClick={() => editSituation(row, 'hide')} disabled={Boolean(editingUrl)} title="Xoá video khỏi kho (có thể hoàn tác)">
+                                        <Trash2 size={13} aria-hidden="true" /> Xoá khỏi kho
+                                    </button>
+                                </>
+                            )}
+                        </span>
+                    )}
+                    </div>
                     )}
                 </div>
             );
@@ -2344,7 +2410,7 @@ const DataTable = ({
         return (
             <Fragment key={index}>
                 {renderRow(row, 'main', situation ? 'situation-open' : undefined)}
-                {situation?.rows.map((video) => renderRow(video, video.URL, 'duplicate-row'))}
+                {situation?.rows.map((video) => renderRow({ ...video, __situationOf: row }, video.URL, 'duplicate-row'))}
                 {situation?.error && (
                     <tr className="duplicate-row">
                         <td colSpan={headers.length}>Không tải được video trùng. Bấm lại để thử.</td>
@@ -2353,7 +2419,7 @@ const DataTable = ({
             </Fragment>
         );
     }    // eslint-disable-next-line react-hooks/exhaustive-deps
-    ), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled, openSituations]);
+    ), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled, openSituations, situationEditing, editingUrl]);
 
     const activeSearchMode = activeSearchTab === 'ai' ? 'ai' : searchMode;
     const activeSearchModeTitle = activeSearchMode === 'ai'
