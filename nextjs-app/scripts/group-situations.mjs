@@ -335,10 +335,22 @@ try {
             group_id INTEGER NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_video_situations_group_id ON video_situations(group_id);
+        CREATE TABLE IF NOT EXISTS video_situation_edits (
+            video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+            action TEXT NOT NULL CHECK (action IN ('detach', 'hide')),
+            user_email TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
     `);
     const phrases = await collectPhrases(await countTrigrams());
     const links = findLinks(phrases);
-    const { groups, compilations } = groupVideos(phrases.videos, links);
+    const found = groupVideos(phrases.videos, links);
+    const compilations = found.compilations;
+    // Videos taken out of their group (or hidden) by hand on /duplicate stay out.
+    const edited = new Set((await pool.query('SELECT video_id FROM video_situation_edits')).rows.map((r) => r.video_id));
+    const groups = found.groups
+        .map((group) => group.filter((v) => !edited.has(phrases.videos[v].id)))
+        .filter((group) => group.length > 1);
     // An empty result from a non-empty library means something went wrong: keep the last one.
     if (!DRY_RUN && (groups.length || phrases.videos.length < 100)) await save(phrases.videos, groups);
     const grouped = groups.reduce((sum, g) => sum + g.length, 0);

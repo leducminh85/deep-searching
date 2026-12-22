@@ -154,6 +154,16 @@ export async function ensureUsageSchema() {
                 )
             `);
             await db.query(`CREATE INDEX IF NOT EXISTS idx_video_situations_group_id ON video_situations(group_id)`);
+            // Hand edits from /duplicate. 'detach' keeps a video out of every situation group;
+            // 'hide' also removes it from every list. The daily grouping run honours both.
+            await db.query(`
+                CREATE TABLE IF NOT EXISTS video_situation_edits (
+                    video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+                    action TEXT NOT NULL CHECK (action IN ('detach', 'hide')),
+                    user_email TEXT,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )
+            `);
         })().catch((err) => {
             usageSchemaPromise = null;
             throw err;
@@ -741,6 +751,8 @@ export async function queryVideos({
     groupSituations = false,
     // Only the videos of this situation (the rows under "N video trùng").
     situationId = null,
+    // /duplicate page: only videos that share their situation with another video.
+    duplicatesOnly = false,
 } = {}) {
     await ensureUsageSchema();
     const db = getPool();
@@ -776,6 +788,12 @@ export async function queryVideos({
             FROM channel_sources cs
             WHERE cs.hidden IS TRUE
               AND lower(cs.channel_name) = lower(videos.channel_name)
+        )
+    `);
+    conditions.push(`
+        NOT EXISTS (
+            SELECT 1 FROM video_situation_edits vse
+            WHERE vse.video_id = videos.id AND vse.action = 'hide'
         )
     `);
 
@@ -911,6 +929,9 @@ export async function queryVideos({
         params.push(situationId);
         paramIndex++;
     }
+    if (duplicatesOnly) {
+        conditions.push(`videos.id IN (SELECT video_id FROM video_situations)`);
+    }
 
     const rankCanApply = Boolean(ftsQuery);
     const relevanceSortActive = isRelevanceSort && rankCanApply;
@@ -970,7 +991,10 @@ export async function queryVideos({
             }
             const countWhereClause = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : '';
             const countTarget = groupSituations ? `COUNT(DISTINCT ${situationKey})` : 'COUNT(*)';
-            const countSql = `SELECT ${countTarget} as total FROM ${videosSource} ${countWhereClause}`;
+            // Duplicates only: a situation counts when at least two of its videos match.
+            const countSql = groupSituations && duplicatesOnly
+                ? `SELECT COUNT(*) as total FROM (SELECT 1 FROM ${videosSource} ${countWhereClause} GROUP BY ${situationKey} HAVING COUNT(*) >= 2) dup_groups`
+                : `SELECT ${countTarget} as total FROM ${videosSource} ${countWhereClause}`;
             const countResult = await db.query(countSql, countParams);
             const totalCount = parseInt(countResult.rows[0].total, 10);
 
@@ -1039,7 +1063,7 @@ export async function queryVideos({
                         FROM ${videosSource}
                         ${dataWhereClause}
                     ) ranked
-                    WHERE pick_rank = 1
+                    WHERE pick_rank = 1${duplicatesOnly ? ' AND pick_count >= 2' : ''}
                 ) picks ON picks.pick_url = videos.url`
                 : videosSource;
             const listWhereClause = groupSituations ? '' : dataWhereClause;

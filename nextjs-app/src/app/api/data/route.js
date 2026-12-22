@@ -61,6 +61,7 @@ export async function GET(request) {
         const groupSituations = searchParams.get('group') === '1';
         const situationParam = Number(searchParams.get('situation'));
         const situationId = Number.isSafeInteger(situationParam) && situationParam > 0 ? situationParam : null;
+        const duplicatesOnly = searchParams.get('duplicates') === '1';
 
         const captionSearchParam = searchParams.get('caption_search');
         const captionSearch = captionSearchParam === '1';
@@ -69,7 +70,7 @@ export async function GET(request) {
         const [data, total, errorInfo, searchMeta] = await getDataInternal(
             query, page, pageSize, sortBy, sortOrder, 
             mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-            profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId
+            profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId, duplicatesOnly
         );
 
         if (errorInfo) {
@@ -82,7 +83,7 @@ export async function GET(request) {
             const fetchPage = (n) => getDataInternal(
                 query, n, EXPORT_BATCH_SIZE, sortBy, sortOrder,
                 mode, minViews, maxViews, startDate, endDate, channels, captionSearch,
-                profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId
+                profileId, user.email, hideUsed, advancedQuery, videosSource, groupSituations, situationId, duplicatesOnly
             );
             const toRow = (video) => JSON.stringify({
                 title: video.Title || '',
@@ -135,7 +136,7 @@ export async function GET(request) {
         const response = NextResponse.json(responsePayload);
 
         // Ghi log lịch sử tìm kiếm vẫn dùng Supabase
-        if (!isPlaylistScope && situationId === null && page === 1 && query && query.trim()) {
+        if (!isPlaylistScope && !duplicatesOnly && situationId === null && page === 1 && query && query.trim()) {
             logSearchHistory(supabase, query, mode, total, user?.email, validTimeZone(request.headers.get('x-user-timezone')));
         }
         if (!isPlaylistScope && situationId === null && page === 1 && ((query && query.trim()) || (advancedQuery && advancedQuery.trim()))) {
@@ -217,7 +218,8 @@ export async function getDataInternal(
     advancedQuery = null,
     videosSource = 'videos',
     groupSituations = false,
-    situationId = null
+    situationId = null,
+    duplicatesOnly = false
 ) {
     // Dùng LOCAL PostgreSQL cho video data
     return await queryVideos({
@@ -240,5 +242,6 @@ export async function getDataInternal(
         videosSource,
         groupSituations,
         situationId,
+        duplicatesOnly,
     });
 }
