@@ -37,7 +37,16 @@ export async function GET(request) {
             videosSource = playlistVideosSource(parsePlaylistScope(playlistParam));
         }
 
-        const query = searchParams.get('q') || null;
+        // "Gộp video trùng": one row per situation. situation=<id> lists the videos of one of them.
+        const groupSituations = searchParams.get('group') === '1';
+        const situationParam = Number(searchParams.get('situation'));
+        const situationId = Number.isSafeInteger(situationParam) && situationParam > 0 ? situationParam : null;
+        const duplicatesOnly = searchParams.get('duplicates') === '1';
+        // The videos of one situation are listed in full: the search and the filters only
+        // pick which situations show, not which of their videos.
+        const listFilter = (name) => (situationId === null ? searchParams.get(name) : null);
+
+        const query = listFilter('q') || null;
         const isExport = searchParams.get('export') === 'json';
         const page = isExport ? 1 : parseInt(searchParams.get('page') || '1', 10);
         
@@ -47,21 +56,15 @@ export async function GET(request) {
         
         const sortBy = searchParams.get('sort') || 'date_published';
         const sortOrder = searchParams.get('order') || 'desc';
-        const mode = searchParams.get('mode') || 'or';
-        const advancedQuery = searchParams.get('advanced_query') || null;
-        const minViews = searchParams.get('min_views') ? parseInt(searchParams.get('min_views'), 10) : null;
-        const maxViews = searchParams.get('max_views') ? parseInt(searchParams.get('max_views'), 10) : null;
-        const startDate = searchParams.get('start_date') || null;
-        const endDate = searchParams.get('end_date') || null;
-        const channels = searchParams.get('channels') || null;
+        const mode = listFilter('mode') || 'or';
+        const advancedQuery = listFilter('advanced_query') || null;
+        const minViews = listFilter('min_views') ? parseInt(listFilter('min_views'), 10) : null;
+        const maxViews = listFilter('max_views') ? parseInt(listFilter('max_views'), 10) : null;
+        const startDate = listFilter('start_date') || null;
+        const endDate = listFilter('end_date') || null;
+        const channels = listFilter('channels') || null;
         const profileId = searchParams.get('profile_id') || null;
-        const hideUsed = searchParams.get('hide_used') === '1';
-        
-        // "Gộp video trùng": one row per situation. situation=<id> lists the videos of one of them.
-        const groupSituations = searchParams.get('group') === '1';
-        const situationParam = Number(searchParams.get('situation'));
-        const situationId = Number.isSafeInteger(situationParam) && situationParam > 0 ? situationParam : null;
-        const duplicatesOnly = searchParams.get('duplicates') === '1';
+        const hideUsed = listFilter('hide_used') === '1';
 
         const captionSearchParam = searchParams.get('caption_search');
         const captionSearch = captionSearchParam === '1';

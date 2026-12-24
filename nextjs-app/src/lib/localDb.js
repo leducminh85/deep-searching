@@ -978,8 +978,26 @@ export async function queryVideos({
             advancedSearchMeta.rank_applied = relevanceSortActive;
         }
 
-        const situationGroup = '(SELECT vs.group_id FROM video_situations vs WHERE vs.video_id = videos.id)';
-        const situationKey = `COALESCE(${situationGroup}::TEXT, videos.url)`;
+        // Grouping: a situation shows when any of its videos passes the filters. Its row is
+        // the earliest passing video; its count covers the whole situation, so the videos
+        // under it are listed whether or not they match the search.
+        const situationSource = `${videosSource} LEFT JOIN video_situations vsg ON vsg.video_id = videos.id`;
+        const situationKey = 'COALESCE(vsg.group_id::TEXT, videos.url)';
+        // Videos per situation, leaving out hidden channels and videos removed from the library.
+        const situationSizes = `(
+            SELECT vs2.group_id, COUNT(*) AS group_size
+            FROM video_situations vs2
+            INNER JOIN videos v2 ON v2.id = vs2.video_id
+            WHERE NOT EXISTS (
+                SELECT 1 FROM channel_sources cs
+                WHERE cs.hidden IS TRUE AND lower(cs.channel_name) = lower(v2.channel_name)
+            )
+              AND NOT EXISTS (
+                SELECT 1 FROM video_situation_edits vse
+                WHERE vse.video_id = v2.id AND vse.action = 'hide'
+            )
+            GROUP BY vs2.group_id
+        )`;
 
         const runVideoQuery = async (baseParams) => {
             // Count query
@@ -990,11 +1008,14 @@ export async function queryVideos({
                 if (groupSituations) countConditions.push(`NOT ${appendUsedSituationPredicate(countParams, profileId, userEmail)}`);
             }
             const countWhereClause = countConditions.length > 0 ? `WHERE ${countConditions.join(' AND ')}` : '';
-            const countTarget = groupSituations ? `COUNT(DISTINCT ${situationKey})` : 'COUNT(*)';
-            // Duplicates only: a situation counts when at least two of its videos match.
-            const countSql = groupSituations && duplicatesOnly
-                ? `SELECT COUNT(*) as total FROM (SELECT 1 FROM ${videosSource} ${countWhereClause} GROUP BY ${situationKey} HAVING COUNT(*) >= 2) dup_groups`
-                : `SELECT ${countTarget} as total FROM ${videosSource} ${countWhereClause}`;
+            // Duplicates only: a situation counts when one of its videos matches and it still
+            // holds at least two videos.
+            const countSql = !groupSituations
+                ? `SELECT COUNT(*) as total FROM ${videosSource} ${countWhereClause}`
+                : duplicatesOnly
+                    ? `SELECT COUNT(DISTINCT vsg.group_id) as total FROM ${situationSource} ${countWhereClause}
+                       ${countWhereClause ? 'AND' : 'WHERE'} vsg.group_id IN (SELECT group_id FROM ${situationSizes} sizes WHERE group_size >= 2)`
+                    : `SELECT COUNT(DISTINCT ${situationKey}) as total FROM ${situationSource} ${countWhereClause}`;
             const countResult = await db.query(countSql, countParams);
             const totalCount = parseInt(countResult.rows[0].total, 10);
 
@@ -1053,20 +1074,24 @@ export async function queryVideos({
             }
 
             const dataWhereClause = dataConditions.length > 0 ? `WHERE ${dataConditions.join(' AND ')}` : '';
-            // One row per situation: the earliest matching video, with how many it stands for.
+            // One row per situation: the earliest matching video, with how many videos the
+            // whole situation holds.
             const listSource = groupSituations
                 ? `${videosSource} INNER JOIN (
-                    SELECT pick_url, pick_count FROM (
-                        SELECT url AS pick_url,
-                               COUNT(*) OVER (PARTITION BY ${situationKey}) AS pick_count,
-                               ROW_NUMBER() OVER (PARTITION BY ${situationKey} ORDER BY date_published ASC NULLS LAST, url ASC) AS pick_rank
-                        FROM ${videosSource}
+                    SELECT pick_url, pick_group FROM (
+                        SELECT videos.url AS pick_url,
+                               vsg.group_id AS pick_group,
+                               ROW_NUMBER() OVER (PARTITION BY ${situationKey} ORDER BY date_published ASC NULLS LAST, videos.url ASC) AS pick_rank
+                        FROM ${situationSource}
                         ${dataWhereClause}
                     ) ranked
-                    WHERE pick_rank = 1${duplicatesOnly ? ' AND pick_count >= 2' : ''}
-                ) picks ON picks.pick_url = videos.url`
+                    WHERE pick_rank = 1
+                ) picks ON picks.pick_url = videos.url
+                LEFT JOIN ${situationSizes} sizes ON sizes.group_id = picks.pick_group`
                 : videosSource;
-            const listWhereClause = groupSituations ? '' : dataWhereClause;
+            const listWhereClause = groupSituations
+                ? (duplicatesOnly ? 'WHERE sizes.group_size >= 2' : '')
+                : dataWhereClause;
             const limitParam = dataParams.length + 1;
             const offsetParam = dataParams.length + 2;
 
@@ -1092,7 +1117,7 @@ export async function queryVideos({
                     ${facetScoreSelect},
                     ${facetTitleScoreSelect},
                     ${usedSelect},
-                    ${groupSituations ? `pick_count - 1 AS duplicate_count, ${situationGroup} AS situation_id` : '0 AS duplicate_count, NULL AS situation_id'}
+                    ${groupSituations ? `GREATEST(COALESCE(sizes.group_size, 1) - 1, 0) AS duplicate_count, picks.pick_group AS situation_id` : '0 AS duplicate_count, NULL AS situation_id'}
                 FROM ${listSource}
                 ${listWhereClause}
                 ${activeOrderClause}
