@@ -7087,7 +7087,9 @@ th {
 .tour-demo-active .filter-sidebar,
 .tour-demo-active .sidebar-overlay,
 .tour-demo-active .search-history-dropdown,
-.tour-demo-active .notif-panel {
+.tour-demo-active .notif-panel,
+.tour-demo-active .header-settings-items,
+.tour-demo-active .header-settings-items .header-icon-btn {
   animation: none !important;
   transition: none !important;
 }

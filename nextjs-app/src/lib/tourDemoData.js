@@ -38,3 +38,35 @@ export function getDemoNotifications(now = Date.now()) {
         { id: 'demo-n4', type: 'channel_added', title: 'Đã thêm kênh mới: Two Sentence Horror', body: '312 video đã được đưa vào kho tìm kiếm.', sent_at: ago(60 * 24 * 3), read: true },
     ];
 }
+
+// A real situation from the library (group 19516): three channels reuse the same bank
+// bodycam footage. Shown opened under "2 video trùng".
+const demoVideo = (id, title, channel, views, date, summary) => ({
+    'Title': title,
+    'URL': `https://www.youtube.com/watch?v=${id}`,
+    'Channel Name': channel,
+    'Views': views,
+    'Date Published': date,
+    'Thumbnail': `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    'Summary': summary,
+    'Video Key': `yt:${id}`,
+    'Channel Status': 'normal',
+    'Used': false,
+    'Duplicate Count': 0,
+    'Situation Id': null,
+});
+
+export const DEMO_DUPLICATE_SITUATION = {
+    main: {
+        ...demoVideo('JN5qsOK8158', 'Woman Caught Depositing $50K Fake Check — Then Punches Cop!', 'Body Cam Stories', 539078, '2025-05-16T22:00:15.000Z',
+            '1. EXECUTIVE OVERVIEW The video documents a tense bank encounter in Lake Charles, Louisiana, where a woman is accused of attempting to deposit a counterfeit $50,000 check. The situation escalates into a physical altercation with a police officer, leading to her arrest and charges of fraud and battery.'),
+        'Duplicate Count': 2,
+        'Situation Id': 'tour-demo',
+    },
+    duplicates: [
+        demoVideo('tZRoLi7OCmA', 'Entitled Brat Punches Cop After Depositing Fake $50,000 Check in Her Bank Account', 'Lens Of Law - Police Bodycam Videos', 692966, '2025-11-06T18:15:03.000Z',
+            '1. MAIN STORY: A tense scene unfolded at a bank in Lake Charles, where a 23-year-old woman was confronted by detectives investigating a counterfeit check worth over $50,000. The situation escalated when she refused to comply and struck the detective in the face.'),
+        demoVideo('xW8P1X93Bmc', 'She Deposited $55,000 in Fake Checks Then Punched the Cop... Instantly Regret It', 'Case Exposed Legal TV', 640535, '2026-08-20T13:25:17.000Z',
+            'EXECUTIVE OVERVIEW The video documents a tense encounter between a woman suspected of bank fraud and law enforcement officers at a credit union in Lake Charles, Louisiana. It escalated into an arrest for battery on a police officer and resisting arrest.'),
+    ],
+};

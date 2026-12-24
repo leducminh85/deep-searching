@@ -14,14 +14,14 @@ const VALID_SEARCH_MODES = new Set(['and', 'or']);
 const SEARCH_MODE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 const ADVANCED_TUTORIAL_VIDEO_SRC = '/toturial.mp4';
 // Bump when a new batch of features gets its own "what's new" tour.
-const WHATS_NEW_STORAGE_KEY = 'hasSeenWhatsNew:2026-12';
+const WHATS_NEW_STORAGE_KEY = 'hasSeenWhatsNew:2026-12-duplicates';
 
 // Steps with a `demo` key open that UI with sample data (see lib/tourDemoData.js) while shown.
 // `unionOf` spotlights several elements at once (e.g. the search bar and its history list):
 // an invisible box (.tour-union-target) is laid over all of them and used as the target.
 // They must be seen through: no skip, close button, overlay click or Escape.
 const NO_SKIP = { showSkipButton: false, hideCloseButton: true, disableOverlayClose: true, disableCloseOnEsc: true };
-const WHATS_NEW_STEPS = [
+const EARLIER_FEATURE_STEPS = [
   {
     target: '.tour-union-target',
     unionOf: ['.search-wrapper', '.ai-topic-input-wrap', '.search-history-dropdown'],
@@ -47,6 +47,35 @@ const WHATS_NEW_STEPS = [
     ...NO_SKIP,
     title: 'Mới: Thông báo',
     content: 'Kênh mới, yêu cầu được duyệt, tin từ admin.',
+  },
+];
+
+// The latest batch: shown once to users who already saw the tour.
+const WHATS_NEW_STEPS = [
+  {
+    target: '.tour-group',
+    placement: 'bottom',
+    demo: 'group',
+    ...NO_SKIP,
+    title: 'Mới: Gộp video trùng tình huống',
+    content: 'Bật để mỗi tình huống chỉ hiện 1 video.',
+  },
+  {
+    target: '.tour-dup-demo .duplicate-toggle',
+    placement: 'bottom',
+    demo: 'duplicateToggle',
+    ...NO_SKIP,
+    title: 'Mới: Nút "N video trùng"',
+    content: 'Bấm vào đây để mở các video cùng tình huống.',
+  },
+  {
+    target: '.tour-union-target',
+    unionOf: ['.tour-dup-demo'],
+    placement: 'bottom',
+    demo: 'duplicates',
+    ...NO_SKIP,
+    title: 'Mới: Các video trùng',
+    content: 'Hiện ngay bên dưới video đại diện.',
   },
 ];
 
@@ -171,7 +200,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
       content: 'Gửi yêu cầu thêm kênh YouTube mới vào hệ thống để mở rộng nguồn tìm kiếm.',
     },
   ];
-  const buildTourSteps = (kind) => (kind === 'whatsNew' ? WHATS_NEW_STEPS : [...baseTourSteps, ...WHATS_NEW_STEPS])
+  const buildTourSteps = (kind) => (kind === 'whatsNew' ? WHATS_NEW_STEPS : [...baseTourSteps, ...EARLIER_FEATURE_STEPS, ...WHATS_NEW_STEPS])
     .map((step, index, list) => ({
       ...step,
       disableBeacon: true,
@@ -205,7 +234,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
     Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- buildTourSteps only reads constants
   }, [tourDemo, tourKind, tourStepIndex, runTour]);
-  const settingsShown = settingsOpen || (runTour && tourKind === 'full' && !tourDemo);
+  const settingsShown = settingsOpen || (runTour && tourKind === 'full' && !tourDemo) || tourDemo === 'group';
 
   useEffect(() => {
     const savedTheme = readClientSetting('theme', 'dark');
@@ -480,7 +509,7 @@ export default function HomePageClient({ initialData, initialProfile = null, ini
             <div className="header-settings-items" aria-hidden={!settingsShown}>
               <button
                 type="button"
-                className={`header-icon-btn ${groupSituations ? 'on' : ''}`}
+                className={`header-icon-btn tour-group ${groupSituations ? 'on' : ''}`}
                 style={{ '--item-index': 6 }}
                 onClick={() => {
                   setGroupSituations(!groupSituations);

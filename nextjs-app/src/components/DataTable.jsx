@@ -4,7 +4,7 @@ import React, { Fragment, useState, useEffect, useMemo, useRef, useCallback } fr
 import { Youtube, ArrowUp, Search, Filter, X, Plus, Languages, AlertTriangle, MoreHorizontal, Flag, Sparkles, ChevronDown, ChevronLeft, ChevronRight, Film, Check, Circle, CalendarDays, Loader2, Download, Save, Pencil, Trash2, Unlink } from 'lucide-react';
 import SearchCat from './SearchCat';
 import SearchHistoryDropdown from './SearchHistoryDropdown';
-import { DEMO_FILTER_PRESETS, DEMO_SEARCH_HISTORY } from '../lib/tourDemoData';
+import { DEMO_DUPLICATE_SITUATION, DEMO_FILTER_PRESETS, DEMO_SEARCH_HISTORY } from '../lib/tourDemoData';
 
 
 const removeAccents = (str) => {
@@ -2220,7 +2220,13 @@ const DataTable = ({
         document.removeEventListener('mouseup', stopResizing);
     };
 
-    const visibleData = sortedData.slice(0, visibleRows);
+    // Tour demo: one sample situation stands in for the list while its steps show; closed
+    // while the tour points at its "N video trùng" button, then opened.
+    const duplicateDemo = tourDemo === 'duplicateToggle' || tourDemo === 'duplicates';
+    const visibleData = duplicateDemo ? [DEMO_DUPLICATE_SITUATION.main] : sortedData.slice(0, visibleRows);
+    const shownSituations = tourDemo === 'duplicates'
+        ? { [DEMO_DUPLICATE_SITUATION.main['Situation Id']]: { rows: DEMO_DUPLICATE_SITUATION.duplicates } }
+        : openSituations;
     const activeChannelActionConfig = CHANNEL_ACTIONS.find((action) => action.id === activeChannelAction);
 
 
@@ -2313,11 +2319,11 @@ const DataTable = ({
                             type="button"
                             className="duplicate-toggle"
                             onClick={() => toggleSituation(row)}
-                            aria-expanded={Boolean(openSituations[row['Situation Id']])}
+                            aria-expanded={Boolean(shownSituations[row['Situation Id']])}
                             title="Xem các video dùng chung tình huống"
                         >
                             {formatCount(row['Duplicate Count'])} video trùng
-                            {openSituations[row['Situation Id']]?.loading
+                            {shownSituations[row['Situation Id']]?.loading
                                 ? <Loader2 className="spin" size={13} aria-hidden="true" />
                                 : <ChevronDown size={13} aria-hidden="true" />}
                         </button>
@@ -2406,11 +2412,11 @@ const DataTable = ({
         </tr>
     );
     const tableRows = useMemo(() => visibleData.map((row, index) => {
-        const situation = row['Duplicate Count'] > 0 ? openSituations[row['Situation Id']] : null;
+        const situation = row['Duplicate Count'] > 0 ? shownSituations[row['Situation Id']] : null;
         return (
             <Fragment key={index}>
-                {renderRow(row, 'main', situation ? 'situation-open' : undefined)}
-                {situation?.rows.map((video) => renderRow({ ...video, __situationOf: row }, video.URL, 'duplicate-row'))}
+                {renderRow(row, 'main', [situation && 'situation-open', duplicateDemo && 'tour-dup-demo'].filter(Boolean).join(' ') || undefined)}
+                {situation?.rows.map((video) => renderRow({ ...video, __situationOf: row }, video.URL, duplicateDemo ? 'duplicate-row tour-dup-demo' : 'duplicate-row'))}
                 {situation?.error && (
                     <tr className="duplicate-row">
                         <td colSpan={headers.length}>Không tải được video trùng. Bấm lại để thử.</td>
@@ -2419,7 +2425,7 @@ const DataTable = ({
             </Fragment>
         );
     }    // eslint-disable-next-line react-hooks/exhaustive-deps
-    ), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled, openSituations, situationEditing, editingUrl]);
+    ), [sortedData, visibleRows, headers, activeHighlightTerms, highlightEnabled, translateEnabled, shownSituations, situationEditing, editingUrl, duplicateDemo]);
 
     const activeSearchMode = activeSearchTab === 'ai' ? 'ai' : searchMode;
     const activeSearchModeTitle = activeSearchMode === 'ai'
