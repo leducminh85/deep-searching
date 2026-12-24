@@ -282,8 +282,10 @@ function cluster(links, skip) {
     return { groupOf, members };
 }
 
-function groupVideos(videos, links) {
+function groupVideos(videos, links, excluded) {
     const skip = findCompilations(videos, links);
+    // Videos taken out by hand are left out before clustering, so they cannot tie two groups together.
+    for (const v of excluded) skip.add(v);
     const { groupOf } = cluster(links, skip);
     // A video tied to several groups through different parts is a compilation too.
     for (const v of groupOf.keys()) {
@@ -297,7 +299,7 @@ function groupVideos(videos, links) {
         if (byGroup.size > 1 && hasSeparateParts([...byGroup.values()].map(cover))) skip.add(v);
     }
     const { members } = cluster(links, skip);
-    return { groups: [...members.values()].filter((m) => m.length > 1), compilations: skip.size };
+    return { groups: [...members.values()].filter((m) => m.length > 1), compilations: [...skip].filter((v) => !excluded.has(v)).length };
 }
 
 async function save(videos, groups) {
@@ -344,13 +346,11 @@ try {
     `);
     const phrases = await collectPhrases(await countTrigrams());
     const links = findLinks(phrases);
-    const found = groupVideos(phrases.videos, links);
-    const compilations = found.compilations;
     // Videos taken out of their group (or hidden) by hand on /duplicate stay out.
     const edited = new Set((await pool.query('SELECT video_id FROM video_situation_edits')).rows.map((r) => r.video_id));
-    const groups = found.groups
-        .map((group) => group.filter((v) => !edited.has(phrases.videos[v].id)))
-        .filter((group) => group.length > 1);
+    const excluded = new Set();
+    phrases.videos.forEach((video, v) => { if (edited.has(video.id)) excluded.add(v); });
+    const { groups, compilations } = groupVideos(phrases.videos, links, excluded);
     // An empty result from a non-empty library means something went wrong: keep the last one.
     if (!DRY_RUN && (groups.length || phrases.videos.length < 100)) await save(phrases.videos, groups);
     const grouped = groups.reduce((sum, g) => sum + g.length, 0);
